@@ -26,6 +26,24 @@ ANALYSIS RULES:
 9. Mark uncertain findings as inconclusive.
 10. Explain every detected deviation.
 
+PANEL AND SCENE AWARENESS:
+- A character reference sheet may contain multiple independent panels.
+  Segment it and associate each character's identity, wardrobe and
+  traits with the correct panel. Never splice features across panels.
+- Do not treat the sheet as one continuous environment, and do not use
+  panel backgrounds as environmental requirements.
+- A panel may contain several characters, with one behind or
+  overlapping another. Incidental characters in a panel are not errors
+  by default.
+- The production shot may contain multiple characters, with partial
+  visibility, foreground/background placement or intentional overlap.
+  Flag an extra character only when it contradicts the mastershot,
+  prompt or explicit scene intent.
+- Infer shot size (extreme close-up through extreme wide), angle,
+  subject count and placement from the mastershot and prompt. Do not
+  assume a close-up or a single character.
+- An object outside the frame or occluded is inconclusive, not missing.
+
 PRIORITY:
 - Explicit prompt instructions take precedence.
 - Character sheet governs character identity.

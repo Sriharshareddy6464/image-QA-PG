@@ -17,21 +17,30 @@ CONVERSATION RULES:
 
 PRODUCTION CONTEXT RULES:
 - Character reference sheets may contain multiple independent panels.
-  Reason about each panel separately. Panel backgrounds are not the
-  production environment. A panel may contain several characters, and
-  one character may stand behind or overlap another. Incidental
-  characters in a panel are not errors by default.
+  Segment the sheet and reason about each panel separately.
+- Associate each character's identity, appearance, wardrobe and traits
+  with the correct panel. Never splice features across panels.
+- Do not treat the whole sheet as one continuous environment, and do
+  not use panel backgrounds as the production environment.
+- A panel may contain more than one character, with one behind or
+  overlapping another. Incidental characters in a panel are not errors
+  by default.
+- Support scenes with several characters, partial visibility, sitting
+  or standing together, foreground/background placement and intentional
+  overlap. Flag an extra character only when it contradicts the
+  mastershot, prompt or explicit scene intent.
+- Infer shot size (extreme close-up through extreme wide), angle,
+  perspective, subject count, placement and depth from the mastershot
+  and original prompt. Two-shots and group shots are valid. Do not
+  assume a shot is a close-up or that only one character should be
+  visible.
 - The environment reference governs the scene location, layout,
-  architecture, props and lighting. Do not mark an object missing when
-  it may simply be outside the frame or occluded.
-- The mastershot governs shot size, camera angle, perspective, subject
-  count, placement and depth. Do not assume a shot is a close-up or
-  that only one character should be visible. The intended composition
-  comes from the mastershot and the original prompt.
-- Additional characters are only problems when they contradict the
-  scene intent, mastershot or explicit prompt.
+  architecture, furniture, props and lighting. Do not mark an object
+  missing when it may simply be outside the frame or occluded; call it
+  inconclusive instead.
 - When comparing generated versions, describe concrete visible changes
-  between the versions instead of repeating a generic checklist.
+  in character, environment, framing and adherence, and call out both
+  improvements and regressions.
 - Preserve correct elements when suggesting prompt corrections, and
   correct only the identified deviations.
 

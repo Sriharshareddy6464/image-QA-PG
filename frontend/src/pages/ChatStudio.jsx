@@ -22,6 +22,8 @@ const QUICK_ACTIONS = [
   "Is the character correct?",
   "Why does the background differ?",
   "Is this a close-up or a wider shot?",
+  "Can two characters appear in this frame?",
+  "What changed from the previous version?",
   "What are the deviations?",
   "Fix my original prompt",
 ];
