@@ -1,13 +1,9 @@
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 
-from app.config import (
-    ALLOWED_IMAGE_TYPES,
-    MAX_IMAGE_BYTES,
-    MAX_PROMPT_CHARS,
-    MIN_PROMPT_CHARS,
-)
+from app.config import MAX_PROMPT_CHARS, MIN_PROMPT_CHARS
 from app.schemas.qa_schema import QAReport
 from app.services import vision
+from app.services.uploads import validate_image
 
 router = APIRouter(prefix="/api/qa", tags=["qa"])
 
@@ -17,28 +13,6 @@ IMAGE_FIELDS = (
     "mastershot_reference",
     "generated_image",
 )
-
-
-async def _validate_image(field: str, upload: UploadFile) -> tuple[bytes, str]:
-    if upload.content_type not in ALLOWED_IMAGE_TYPES:
-        raise HTTPException(
-            status_code=415,
-            detail=(
-                f"{field}: unsupported type '{upload.content_type}'. "
-                f"Use JPEG, PNG or WebP."
-            ),
-        )
-
-    data = await upload.read()
-    if not data:
-        raise HTTPException(status_code=400, detail=f"{field}: file is empty.")
-    if len(data) > MAX_IMAGE_BYTES:
-        raise HTTPException(
-            status_code=413,
-            detail=f"{field}: file exceeds {MAX_IMAGE_BYTES // (1024 * 1024)} MB.",
-        )
-
-    return data, upload.content_type
 
 
 @router.post("/analyze", response_model=QAReport)
@@ -67,7 +41,7 @@ async def analyze(
         "mastershot_reference": mastershot_reference,
         "generated_image": generated_image,
     }
-    images = {field: await _validate_image(field, uploads[field]) for field in IMAGE_FIELDS}
+    images = {field: await validate_image(field, uploads[field]) for field in IMAGE_FIELDS}
 
     try:
         return await vision.analyze_production(images, prompt)

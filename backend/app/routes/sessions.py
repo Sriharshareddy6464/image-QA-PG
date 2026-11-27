@@ -1,0 +1,100 @@
+from typing import get_args
+
+from fastapi import APIRouter, File, Form, HTTPException, Response, UploadFile
+
+from app.config import SESSION_DIR
+from app.schemas.chat_schema import (
+    AssetRole,
+    ChatMessage,
+    ImageAsset,
+    PromptUpdate,
+    SessionSummary,
+)
+from app.services.sessions import SessionState, SessionStore
+from app.services.uploads import validate_image
+
+router = APIRouter(prefix="/api/sessions", tags=["sessions"])
+store = SessionStore(SESSION_DIR)
+
+ASSET_ROLES = set(get_args(AssetRole))
+
+
+def _require(session_id: str) -> SessionState:
+    state = store.get(session_id)
+    if state is None:
+        raise HTTPException(status_code=404, detail="Session not found or expired.")
+    return state
+
+
+def _summary(state: SessionState) -> SessionSummary:
+    return SessionSummary(
+        session_id=state.id,
+        created_at=state.created_at,
+        original_prompt=state.original_prompt,
+        assets=state.assets,
+        messages=state.messages,
+    )
+
+
+@router.post("", response_model=SessionSummary, status_code=201)
+async def create_session() -> SessionSummary:
+    return _summary(store.create())
+
+
+@router.get("/{session_id}", response_model=SessionSummary)
+async def get_session(session_id: str) -> SessionSummary:
+    return _summary(_require(session_id))
+
+
+@router.patch("/{session_id}", response_model=SessionSummary)
+async def update_session(session_id: str, update: PromptUpdate) -> SessionSummary:
+    state = _require(session_id)
+    state.original_prompt = update.original_prompt.strip()
+    return _summary(state)
+
+
+@router.get("/{session_id}/history", response_model=list[ChatMessage])
+async def get_history(session_id: str) -> list[ChatMessage]:
+    return _require(session_id).messages
+
+
+@router.post("/{session_id}/images", response_model=ImageAsset, status_code=201)
+async def add_image(
+    session_id: str,
+    role: str = Form(...),
+    file: UploadFile = File(...),
+    replaces: str | None = Form(None),
+) -> ImageAsset:
+    state = _require(session_id)
+    if role not in ASSET_ROLES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"role: must be one of {', '.join(sorted(ASSET_ROLES))}.",
+        )
+    if replaces and store.asset(state, replaces) is None:
+        raise HTTPException(status_code=400, detail="replaces: unknown asset for this session.")
+
+    data, mime_type = await validate_image(role, file)
+    return store.add_asset(
+        state,
+        role=role,
+        filename=file.filename or "",
+        mime_type=mime_type,
+        data=data,
+        replaces=replaces,
+    )
+
+
+@router.delete("/{session_id}/images/{asset_id}", status_code=204)
+async def delete_image(session_id: str, asset_id: str) -> Response:
+    state = _require(session_id)
+    if not store.remove_asset(state, asset_id):
+        raise HTTPException(status_code=404, detail="Image not found in this session.")
+    return Response(status_code=204)
+
+
+@router.delete("/{session_id}", status_code=204)
+async def delete_session(session_id: str) -> Response:
+    _require(session_id)
+    store.delete(session_id)
+    return Response(status_code=204)

@@ -20,3 +20,8 @@ GEMINI_API_BASE = os.getenv(
     "GEMINI_API_BASE", "https://generativelanguage.googleapis.com"
 ).rstrip("/")
 GEMINI_TIMEOUT_SECONDS = float(os.getenv("GEMINI_TIMEOUT_SECONDS", "120"))
+
+SESSION_DIR = BACKEND_DIR / ".data" / "sessions"
+CHAT_HISTORY_MESSAGES = int(os.getenv("CHAT_HISTORY_MESSAGES", "12"))
+CHAT_MAX_IMAGES = int(os.getenv("CHAT_MAX_IMAGES", "8"))
+CHAT_RECENT_GENERATED = int(os.getenv("CHAT_RECENT_GENERATED", "3"))
