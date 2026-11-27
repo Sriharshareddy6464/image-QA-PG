@@ -1,6 +1,7 @@
 from typing import get_args
 
 from fastapi import APIRouter, File, Form, HTTPException, Response, UploadFile
+from fastapi.responses import FileResponse
 
 from app.config import SESSION_DIR
 from app.schemas.chat_schema import (
@@ -107,6 +108,15 @@ async def add_image(
         data=data,
         replaces=replaces,
     )
+
+
+@router.get("/{session_id}/images/{asset_id}")
+async def get_image(session_id: str, asset_id: str) -> FileResponse:
+    state = _require(session_id)
+    asset = store.asset(state, asset_id)
+    if asset is None:
+        raise HTTPException(status_code=404, detail="Image not found in this session.")
+    return FileResponse(store.asset_path(state, asset), media_type=asset.mime_type)
 
 
 @router.delete("/{session_id}/images/{asset_id}", status_code=204)

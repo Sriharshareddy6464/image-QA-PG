@@ -1,5 +1,5 @@
-import Studio from "./pages/Studio";
+import ChatStudio from "./pages/ChatStudio";
 
 export default function App() {
-  return <Studio />;
+  return <ChatStudio />;
 }
