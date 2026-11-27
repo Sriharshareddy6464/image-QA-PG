@@ -3,11 +3,17 @@ from functools import lru_cache
 from app.config import BACKEND_DIR
 
 INSTRUCTIONS_PATH = BACKEND_DIR / "app" / "prompts" / "qa_instructions.txt"
+CHAT_INSTRUCTIONS_PATH = BACKEND_DIR / "app" / "prompts" / "chat_instructions.txt"
 
 
 @lru_cache(maxsize=1)
 def master_instructions() -> str:
     return INSTRUCTIONS_PATH.read_text(encoding="utf-8").strip()
+
+
+@lru_cache(maxsize=1)
+def chat_instructions() -> str:
+    return CHAT_INSTRUCTIONS_PATH.read_text(encoding="utf-8").strip()
 
 
 def build_extraction_prompt(original_prompt: str) -> str:

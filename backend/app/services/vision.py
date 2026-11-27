@@ -78,10 +78,20 @@ def _inline_image(data: bytes, mime_type: str) -> dict:
     }
 
 
-async def _generate_json(parts: list[dict], response_schema: dict, stage: str) -> str:
+async def _generate_json(
+    parts: list[dict],
+    response_schema: dict,
+    stage: str,
+    *,
+    system_instruction: str | None = None,
+    history: list[dict] | None = None,
+) -> str:
+    contents = [*(history or []), {"role": "user", "parts": parts}]
     payload = {
-        "systemInstruction": {"parts": [{"text": prompt_builder.master_instructions()}]},
-        "contents": [{"role": "user", "parts": parts}],
+        "systemInstruction": {
+            "parts": [{"text": system_instruction or prompt_builder.master_instructions()}]
+        },
+        "contents": contents,
         "generationConfig": {
             "responseMimeType": "application/json",
             "responseSchema": response_schema,

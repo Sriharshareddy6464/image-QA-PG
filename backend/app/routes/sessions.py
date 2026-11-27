@@ -7,11 +7,16 @@ from app.schemas.chat_schema import (
     AssetRole,
     ChatMessage,
     ImageAsset,
+    MessageExchange,
+    MessageRequest,
     PromptUpdate,
     SessionSummary,
 )
+from app.services import chat
+from app.services.chat import ChatContextError
 from app.services.sessions import SessionState, SessionStore
 from app.services.uploads import validate_image
+from app.services.vision import VisionError, VisionNotConfiguredError
 
 router = APIRouter(prefix="/api/sessions", tags=["sessions"])
 store = SessionStore(SESSION_DIR)
@@ -56,6 +61,25 @@ async def update_session(session_id: str, update: PromptUpdate) -> SessionSummar
 @router.get("/{session_id}/history", response_model=list[ChatMessage])
 async def get_history(session_id: str) -> list[ChatMessage]:
     return _require(session_id).messages
+
+
+@router.post("/{session_id}/messages", response_model=MessageExchange)
+async def post_message(session_id: str, payload: MessageRequest) -> MessageExchange:
+    state = _require(session_id)
+    message = payload.message.strip()
+    if not message:
+        raise HTTPException(status_code=400, detail="message: must not be blank.")
+    try:
+        return await chat.reply(store, state, message, payload.asset_ids)
+    except VisionNotConfiguredError:
+        raise HTTPException(
+            status_code=503,
+            detail="AI provider is not configured. Add GEMINI_API_KEY to backend/.env.",
+        )
+    except ChatContextError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except VisionError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc))
 
 
 @router.post("/{session_id}/images", response_model=ImageAsset, status_code=201)
