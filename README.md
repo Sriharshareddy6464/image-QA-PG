@@ -1,34 +1,37 @@
 # IMG QA
 
-AI visual production supervisor for generated filmmaking frames.
+Conversational AI production supervisor for generated filmmaking frames.
 
-Given a character reference sheet, environment reference sheet, mastershot, the original
-generation prompt and a generated production image, IMG QA reports deviations and produces
-a corrected prompt.
+Create a production session, upload your character, environment and mastershot
+references, the original generation prompt and generated frames, then keep asking about
+character consistency, environment continuity, composition, deviations and prompt fixes.
+IMG QA keeps the session context, so follow-up questions never need a re-upload.
 
-**MVP boundary:** IMG QA evaluates and corrects. It never generates or edits images.
+**MVP boundary:** IMG QA evaluates, explains and corrects prompts. It never generates or
+edits images.
 
 ## Status
 
-**Milestones 1–4 — complete and live-verified** (frontend, file handling, Gemini
-pipeline, QA dashboard).
+**MVP 2 — complete and live-verified** against the Gemini API.
 
-- Single-screen Studio UI with all five inputs, previews and Analyze button
-- Two-stage Gemini analysis: requirements extraction, then evaluation
-- Validated QA contract (Pydantic): checks, severity, evidence, correction strategy,
-  corrected prompt
-- QA report with category summary, prioritized issues, expected vs observed evidence,
-  correction strategy and a copy-ready corrected prompt
-- Handles loading, validation errors, missing API key, rate limits, transient 429/503
-  (one retry) and malformed model output
+- Conversational Studio: production context sidebar (references, generated versions,
+  original prompt) plus a chat view with attachments and quick actions
+- Sessions persist across reloads via `localStorage`; server-side sessions are in-memory
+  with temporary image files on disk
+- Answers use only the active session; contexts are isolated between sessions
+- Replies stay conversational unless you ask for a full QA report or a prompt fix; those
+  return the existing QA report and corrected-prompt cards inside the conversation
+- Production-intelligence rules: panel-aware character sheets (panel backgrounds are
+  not the environment), multi-character and spatial reasoning, shot-size inference from
+  the mastershot, `inconclusive` for occluded or out-of-frame elements, version
+  comparison across generated images
+- The legacy one-shot `POST /api/qa/analyze` endpoint remains operational
+- Real-model smoke test: `backend/scripts/smoke_conversation.py`
 
-Live note (Nov 2026): `gemini-2.5-flash` is retired for new API keys and the newest flash
-models returned capacity 503s at test time, so the default model is
-`gemini-3.1-flash-lite`. If your key reports a model as unavailable, update
+Live notes (Nov 2026): `gemini-2.5-flash` is retired for new API keys and several flash
+models returned capacity 503s at test time, so the default is `gemini-3.1-flash-lite`
+(one automatic retry on 429/503). If your key reports a model as unavailable, update
 `GEMINI_MODEL` — the 404 message names the replacement.
-
-Pending: the 10 known-error test scenarios from the blueprint, using curated
-reference/generated image pairs instead of unrelated sample photos.
 
 ## Run locally
 
@@ -57,67 +60,108 @@ servers must be running. The header shows `API online · key missing` until
 
 ## Configuration
 
-| Variable               | Default                              | Purpose                        |
-| ---------------------- | ------------------------------------ | ------------------------------ |
-| `GEMINI_API_KEY`       | —                                    | Required for analysis          |
-| `GEMINI_MODEL`         | `gemini-3.1-flash-lite`              | Vision model                   |
-| `GEMINI_TIMEOUT_SECONDS` | `120`                              | Per-call timeout               |
-| `GEMINI_API_BASE`      | `https://generativelanguage.googleapis.com` | Override for proxies/tests |
-| `ALLOWED_ORIGINS`      | `http://localhost:5173,...`          | CORS origins                   |
+| Variable                 | Default                              | Purpose                              |
+| ------------------------ | ------------------------------------ | ------------------------------------ |
+| `GEMINI_API_KEY`         | —                                    | Required for any model call          |
+| `GEMINI_MODEL`           | `gemini-3.1-flash-lite`              | Vision model                         |
+| `GEMINI_TIMEOUT_SECONDS` | `120`                                | Per-call timeout                     |
+| `GEMINI_API_BASE`        | `https://generativelanguage.googleapis.com` | Override for proxies/tests    |
+| `ALLOWED_ORIGINS`        | `http://localhost:5173,...`          | CORS origins                         |
+| `CHAT_HISTORY_MESSAGES`  | `12`                                 | Prior turns replayed as text         |
+| `CHAT_MAX_IMAGES`        | `8`                                  | Max images attached to one turn      |
+| `CHAT_RECENT_GENERATED`  | `3`                                  | Generated versions sent per turn     |
+
+API keys stay in backend environment variables only; they are never sent to the
+frontend or written to logs. Groq is not wired in: a text-only model cannot do image
+understanding, and routing image requests to one would silently break QA. Add a
+provider layer only after verifying an alternative multimodal model.
 
 ## API
 
-`POST /api/qa/analyze` — `multipart/form-data`
+### Sessions
 
-| Field                 | Type   | Notes                        |
-| --------------------- | ------ | ---------------------------- |
-| character_reference   | image  | JPEG / PNG / WebP, ≤ 10 MB   |
-| environment_reference | image  | JPEG / PNG / WebP, ≤ 10 MB   |
-| mastershot_reference  | image  | JPEG / PNG / WebP, ≤ 10 MB   |
-| generated_image       | image  | JPEG / PNG / WebP, ≤ 10 MB   |
-| original_prompt       | string | 10–8000 characters           |
+| Endpoint                                  | Purpose                                    |
+| ----------------------------------------- | ------------------------------------------ |
+| `POST /api/sessions`                      | Create a production session (201)          |
+| `GET /api/sessions/{id}`                  | Session with assets and messages           |
+| `PATCH /api/sessions/{id}`                | Set `original_prompt`                      |
+| `GET /api/sessions/{id}/history`          | Message history                            |
+| `POST /api/sessions/{id}/messages`        | Send `{message, asset_ids}` → exchange     |
+| `POST /api/sessions/{id}/images`          | Upload `role`, `file`, optional `replaces` |
+| `GET /api/sessions/{id}/images/{asset}`   | Serve a stored image                       |
+| `DELETE /api/sessions/{id}/images/{asset}` | Remove one image                           |
+| `DELETE /api/sessions/{id}`               | Delete the session and its files           |
 
-Response:
+Image roles are `character`, `environment`, `mastershot` and `generated`. Uploads accept
+JPEG/PNG/WebP up to 10 MB. `GET /api/health` → `{ "status": "ok", "ai_configured": bool }`.
+
+A message returns:
 
 ```json
 {
-  "status": "needs_revision",
-  "summary": "The frame keeps the intended composition ...",
-  "score": null,
-  "checks": [
-    {
-      "category": "character",
-      "item": "Outfit",
-      "status": "failed",
-      "severity": "high",
-      "expected": "Cream-colored knit skirt and cardigan",
-      "observed": "Blue denim outfit",
-      "explanation": "Wardrobe contradicts the character reference sheet."
-    }
-  ],
-  "correction_strategy": ["Restore the original cream-colored outfit"],
-  "corrected_prompt": "A young female character ..."
+  "user_message": { "role": "user", "text": "...", "asset_ids": [], "report": null },
+  "assistant_message": {
+    "role": "assistant",
+    "text": "No, the character is not correct ...",
+    "report": null,
+    "corrected_prompt": null
+  }
 }
 ```
 
-`status` is `needs_revision` when any check is `failed` or `partial`. Checks use
-`pass`, `partial`, `failed` or `inconclusive` (hidden/out-of-frame objects are
-inconclusive, not failures). `score` stays `null` until a scoring method is established.
+`report` appears only when a full QA report is requested (same contract as the legacy
+endpoint: checks, severity, expected vs observed evidence, correction strategy).
+`corrected_prompt` appears for prompt-fix requests. Errors return `{ "detail": "..." }`:
+400/404 for bad context, 429 for rate limits, 502/504 for provider failures, 503 when
+the API key is missing.
 
-Errors return `{ "detail": "..." }`: 400/413/415/422 for input problems, 429 for Gemini
-rate limits, 502 for provider failures, 503 when `GEMINI_API_KEY` is missing.
+### Legacy one-shot QA
 
-`GET /api/health` → `{ "status": "ok", "ai_configured": true|false }`
+`POST /api/qa/analyze` (multipart: `character_reference`, `environment_reference`,
+`mastershot_reference`, `generated_image`, `original_prompt`) returns the QA report
+directly. `inconclusive` is used for hidden or out-of-frame elements; `status` is
+`needs_revision` when any check is `failed` or `partial`.
+
+## Conversation context
+
+Each turn sends the saved prompt, up to `CHAT_MAX_IMAGES` labeled images (all references,
+the newest `CHAT_RECENT_GENERATED` generated versions and any attachments), and the last
+`CHAT_HISTORY_MESSAGES` turns as text. Images are labelled `[C1]`, `[E1]`, `[M1]`,
+`[G1]`… so answers can point at a specific reference. Attachments are deduplicated
+against the reference set.
+
+Sessions live in memory and in `backend/.data/sessions/<id>/` (gitignored). They are
+lost when the backend restarts; the frontend then transparently creates a new session.
+Add SQLite when session persistence becomes a requirement.
+
+## Testing
+
+`backend/scripts/smoke_conversation.py` makes real API calls (no mocks). It needs a
+running backend with a valid key and sample images named `character.*`,
+`environment.*`, `mastershot.*`, `generated.*` (optionally `generated_alt.*`):
+
+```bash
+cd backend
+.venv/Scripts/python.exe scripts/smoke_conversation.py --images C:/path/to/samples
+```
+
+It checks creation, validation errors, uploads, follow-ups without re-upload, report
+generation, version comparison, history, session isolation and deletion. Add `--legacy`
+to include the one-shot endpoint. Browser flows (uploads, chat, report rendering,
+reload persistence, mobile layout) were verified with headless Chrome.
 
 ## Analysis pipeline
 
-1. **Stage A — extraction:** three reference images + original prompt → checkable
-   requirements (Pydantic-validated).
-2. **Stage B — evaluation:** generated image + requirements + prompt → per-requirement
-   checks, correction strategy and corrected prompt, constrained by a Gemini
-   `responseSchema`.
-3. Both stages share the master instruction in
-   `backend/app/prompts/qa_instructions.txt`.
+1. **Stage A — extraction:** character/environment/mastershot references and prompt →
+   checkable requirements (Pydantic-validated).
+2. **Stage B — evaluation:** generated image + requirements → per-requirement checks,
+   correction strategy and corrected prompt, constrained by a Gemini `responseSchema`.
+3. **Conversation:** one request per turn carrying the session context and recent
+   history; responses are validated against a chat schema whose optional report embeds
+   the QA contract.
+
+Instructions live in `backend/app/prompts/` (`qa_instructions.txt`,
+`chat_instructions.txt`).
 
 ## Structure
 
@@ -125,15 +169,15 @@ rate limits, 502 for provider failures, 503 when `GEMINI_API_KEY` is missing.
 img-qa/
 ├── frontend/          React + Vite + Tailwind
 │   └── src/
-│       ├── components/  ImageDropzone, ReferenceUploader, PromptInput, OutputUploader,
-│       │                QAReport, CorrectedPrompt
-│       ├── pages/       Studio.jsx
-│       └── services/    qaApi.js
+│       ├── components/  ChatComposer, ChatMessageBubble, ContextPanel, AssetTile,
+│       │                QAReport, CorrectedPrompt, ImageDropzone, PromptInput, ...
+│       ├── pages/       ChatStudio.jsx (conversation), Studio.jsx (legacy one-shot)
+│       └── services/    sessionApi.js, qaApi.js
 └── backend/           FastAPI
+    ├── scripts/       smoke_conversation.py
     └── app/
-        ├── routes/qa.py
-        ├── schemas/qa_schema.py     Pydantic contract + Gemini response schemas
-        ├── services/vision.py       Two-stage Gemini orchestration + validation
-        ├── services/prompt_builder.py
-        └── prompts/qa_instructions.txt
+        ├── routes/    qa.py, sessions.py
+        ├── schemas/   qa_schema.py, chat_schema.py
+        ├── services/  vision.py, chat.py, sessions.py, prompt_builder.py, uploads.py
+        └── prompts/   qa_instructions.txt, chat_instructions.txt
 ```
