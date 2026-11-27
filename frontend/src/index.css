@@ -1,0 +1,51 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+
+  body {
+    @apply bg-ink text-ivory font-sans antialiased;
+    background-image:
+      radial-gradient(ellipse 80% 50% at 50% -10%, rgba(233, 161, 59, 0.07), transparent 60%),
+      radial-gradient(ellipse 60% 40% at 90% 100%, rgba(143, 199, 168, 0.04), transparent 60%);
+    background-attachment: fixed;
+  }
+
+  ::selection {
+    @apply bg-amber/30 text-ivory;
+  }
+
+  :focus-visible {
+    @apply outline-none ring-2 ring-amber/60 ring-offset-2 ring-offset-ink;
+  }
+}
+
+@keyframes fadeup {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@layer components {
+  .eyebrow {
+    @apply font-mono text-[10px] uppercase tracking-[0.22em] text-muted;
+  }
+
+  .step-heading {
+    @apply flex items-center gap-4;
+  }
+
+  .step-heading::after {
+    content: "";
+    @apply h-px flex-1 bg-line;
+  }
+}

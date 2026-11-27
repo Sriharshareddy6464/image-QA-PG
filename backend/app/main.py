@@ -1,0 +1,41 @@
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from app.config import ALLOWED_ORIGINS
+from app.routes import qa
+from app.services import vision
+
+app = FastAPI(title="IMG QA API", version="0.1.0")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[origin.strip() for origin in ALLOWED_ORIGINS],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(qa.router)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(request: Request, exc: RequestValidationError):
+    missing = [
+        ".".join(str(part) for part in error["loc"][1:])
+        for error in exc.errors()
+        if error["type"] == "missing"
+    ]
+    if missing:
+        detail = "Missing required input: " + ", ".join(missing)
+    else:
+        detail = "Invalid request: " + "; ".join(
+            error["msg"] for error in exc.errors()
+        )
+    return JSONResponse(status_code=422, content={"detail": detail})
+
+
+@app.get("/api/health")
+async def health():
+    return {"status": "ok", "ai_configured": vision.is_configured()}
