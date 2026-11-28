@@ -45,6 +45,10 @@ function formatBytes(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function countLabel(count, singular, plural) {
+  return `${count} ${count === 1 ? singular : plural}`;
+}
+
 function deriveTitle(session) {
   const firstUser = session.messages.find((message) => message.role === "user")?.text;
   const text = (firstUser || session.original_prompt || "").replace(/\s+/g, " ").trim();
@@ -339,7 +343,7 @@ export default function SessionDetail({ sessionId }) {
           <Section
             id="conversation"
             title="Conversation"
-            note={`${session.messages.length} messages · chronological`}
+            note={`${countLabel(session.messages.length, "message", "messages")} · chronological`}
           >
             {session.messages.length ? (
               <div className="space-y-5 rounded-xl border border-line/70 bg-panel/40 px-4 py-5 sm:px-6">
@@ -365,9 +369,11 @@ export default function SessionDetail({ sessionId }) {
           <Section
             id="reports"
             title="QA reports"
-            note={`${reports.filter((m) => m.report).length} reports · ${
-              reports.filter((m) => m.corrected_prompt).length
-            } corrected prompts`}
+            note={`${countLabel(reports.filter((m) => m.report).length, "report", "reports")} · ${countLabel(
+              reports.filter((m) => m.corrected_prompt).length,
+              "corrected prompt",
+              "corrected prompts",
+            )}`}
           >
             {reports.length ? (
               <div className="space-y-3">

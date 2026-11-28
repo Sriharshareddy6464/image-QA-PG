@@ -3,11 +3,13 @@
 Conversational AI production supervisor for generated filmmaking frames.
 
 The app opens on a **Production Workflow** launchpad with the team's manual, Gems, n8n
-forms, datasets and sheet templates. From there, open **Conversation Studio**: create a
+forms, datasets and sheet templates. From there, open the **Production Dashboard** to
+revisit any saved session, or go straight to **Conversation Studio**: create a
 production session, upload character, environment and mastershot references, the
 original generation prompt and generated frames, then keep asking about character
 consistency, environment continuity, composition, deviations and prompt fixes. IMG QA
-keeps the session context, so follow-up questions never need a re-upload.
+keeps the session context, so follow-up questions never need a re-upload, and SQLite
+keeps every session, message, report and asset association across backend restarts.
 
 **MVP boundary:** IMG QA evaluates, explains and corrects prompts. It never generates or
 edits images.
@@ -19,11 +21,21 @@ edits images.
 - Workflow launchpad at `/` (the default landing page) with the operation manual, six
   Gemini Gems, four n8n forms, six datasets, two sheet templates and a primary action
   into Conversation Studio; external links open in a new tab
+- Production Dashboard at `/dashboard`: session cards with derived titles, real
+  asset/message/report counts and latest-message previews, client-side search and sort,
+  plus loading, empty and API-error states
+- Session review at `/dashboard/:sessionId`: overview, original prompt, role-grouped
+  references with labelled previews, the chronological conversation, and every QA
+  report / corrected prompt in expandable sections (read-only; continue in Studio to edit)
+- Durable persistence: metadata, messages, reports and asset records live in SQLite
+  (`backend/.data/imgqa.db`) and image files in `backend/.data/sessions/<id>/`;
+  sessions survive backend restarts
 
 - Conversational Studio: production context sidebar (references, generated versions,
   original prompt) plus a chat view with attachments and quick actions
-- Sessions persist across reloads via `localStorage`; server-side sessions are in-memory
-  with temporary image files on disk
+- `/studio/:sessionId` opens that exact session; bare `/studio` resumes the last one.
+  The active session id is kept in the URL, `localStorage` only remembers the last opened
+  session
 - Answers use only the active session; contexts are isolated between sessions
 - Replies stay conversational unless you ask for a full QA report or a prompt fix; those
   return the existing QA report and corrected-prompt cards inside the conversation
@@ -60,13 +72,22 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173 to land on the Workflow page; Conversation Studio lives at
-http://localhost:5173/studio. Vite proxies `/api` to `http://127.0.0.1:8000`, so both
-servers must be running. The header shows `API online · key missing` until
-`GEMINI_API_KEY` is set and the backend restarted. Routing is a small path-based
-switch (`src/router.js`, `pushState`) — no router dependency. If you serve the built
-`dist/` from a static host, configure an SPA fallback so `/studio` resolves to
-`index.html`.
+Open http://localhost:5173 to land on the Workflow page. Routes:
+
+| Route                    | Page                                        |
+| ------------------------ | ------------------------------------------- |
+| `/`                      | Workflow launchpad (default)                |
+| `/dashboard`             | Production Dashboard                        |
+| `/dashboard/:sessionId`  | Read-only session review                    |
+| `/studio`                | Conversation Studio (resumes last session)  |
+| `/studio/:sessionId`     | Conversation Studio for one session         |
+
+Vite proxies `/api` to `http://127.0.0.1:8000`, so both servers must be running. The
+header shows `API online · key missing` until `GEMINI_API_KEY` is set and the backend
+restarted. Navigation is client-side: routing is a small path-based matcher
+(`src/router.js`, `pushState`, dynamic `:sessionId` params) with no router dependency.
+If you serve the built `dist/` from a static host, configure an SPA fallback so
+`/dashboard` and `/studio` routes resolve to `index.html`.
 
 ## Configuration
 
@@ -93,14 +114,16 @@ provider layer only after verifying an alternative multimodal model.
 | Endpoint                                  | Purpose                                    |
 | ----------------------------------------- | ------------------------------------------ |
 | `POST /api/sessions`                      | Create a production session (201)          |
+| `GET /api/sessions?limit&offset`          | Paginated session summaries (dashboard)    |
 | `GET /api/sessions/{id}`                  | Session with assets and messages           |
 | `PATCH /api/sessions/{id}`                | Set `original_prompt`                      |
 | `GET /api/sessions/{id}/history`          | Message history                            |
+| `GET /api/sessions/{id}/reports`          | Stored QA reports with message ids         |
 | `POST /api/sessions/{id}/messages`        | Send `{message, asset_ids}` → exchange     |
 | `POST /api/sessions/{id}/images`          | Upload `role`, `file`, optional `replaces` |
 | `GET /api/sessions/{id}/images/{asset}`   | Serve a stored image                       |
 | `DELETE /api/sessions/{id}/images/{asset}` | Remove one image                           |
-| `DELETE /api/sessions/{id}`               | Delete the session and its files           |
+| `DELETE /api/sessions/{id}`               | Delete the session, metadata and its files |
 
 Image roles are `character`, `environment`, `mastershot` and `generated`. Uploads accept
 JPEG/PNG/WebP up to 10 MB. `GET /api/health` → `{ "status": "ok", "ai_configured": bool }`.
@@ -140,9 +163,21 @@ the newest `CHAT_RECENT_GENERATED` generated versions and any attachments), and 
 `[G1]`… so answers can point at a specific reference. Attachments are deduplicated
 against the reference set.
 
-Sessions live in memory and in `backend/.data/sessions/<id>/` (gitignored). They are
-lost when the backend restarts; the frontend then transparently creates a new session.
-Add SQLite when session persistence becomes a requirement.
+## Session persistence
+
+Session metadata, messages, QA reports and asset records live in SQLite at
+`backend/.data/imgqa.db` (schema v1, tracked with `PRAGMA user_version` so future
+additions can migrate in place). Image bytes stay on disk in
+`backend/.data/sessions/<session_id>/<asset_id>.<ext>`; the database stores only stable
+asset ids and metadata. `SessionStore` rebuilds a full session from these two sources,
+so a backend restart loses nothing. Deleting a session removes its rows (cascade) and
+its asset directory. `GET /api/sessions` derives a title from the first user message,
+falling back to the original prompt and finally `Untitled Session`; counts come from
+real rows, never placeholders.
+
+`backend/scripts/check_persistence.py` proves the round trip without a model call:
+create a session, prompt, two assets and two messages, close the store, reopen it and
+assert everything is intact and browsable, then delete it.
 
 ## Testing
 
@@ -157,11 +192,17 @@ cd backend
 
 It checks creation, validation errors, uploads, follow-ups without re-upload, report
 generation, version comparison, history, session isolation and deletion. Add `--legacy`
-to include the one-shot endpoint. Browser flows (uploads, chat, report rendering,
-reload persistence, mobile layout) were verified with headless Chrome. The Workflow page
-was verified for default routing, all 19 resource links (exact URLs, `target="_blank"`,
-`rel="noopener noreferrer"`), the separate Success/Skip/Failure datasets, navigation in
-both directions and session recovery.
+to include the one-shot endpoint. `backend/scripts/check_persistence.py` runs without a
+model call and verifies SQLite round-trips.
+
+Browser flows were verified with headless Chrome: the 19 Workflow links (exact URLs,
+`target="_blank"`, `rel="noopener noreferrer"`), dashboard cards with real counts,
+search/sort, card -> detail navigation, report/corrected-prompt rendering, New Session
+and Continue in Studio keeping one session id, client-side navigation without document
+reloads, refresh on `/dashboard/:id`, unknown-session not-found states, mobile layouts,
+and a live backend restart that kept sessions, messages, reports and asset files intact.
+The legacy `/api/qa/analyze` endpoint was re-run successfully after the persistence
+change. Build: `npm run build` passes.
 
 ## Analysis pipeline
 
@@ -185,14 +226,15 @@ img-qa/
 │       ├── components/  SiteHeader, ChatComposer, ChatMessageBubble, ContextPanel,
 │       │                AssetTile, QAReport, CorrectedPrompt, ImageDropzone, ...
 │       ├── data/        workflow.js (stage + resource links)
-│       ├── pages/       Workflow.jsx (landing), ChatStudio.jsx, Studio.jsx (legacy)
+│       ├── pages/       Workflow.jsx, Dashboard.jsx, SessionDetail.jsx,
+│       │                ChatStudio.jsx, Studio.jsx (legacy)
 │       ├── services/    sessionApi.js, qaApi.js
-│       └── router.js    path-based / and /studio switch
+│       └── router.js    path matcher for /, /dashboard/:id, /studio/:id
 └── backend/           FastAPI
-    ├── scripts/       smoke_conversation.py
+    ├── scripts/       smoke_conversation.py, check_persistence.py
     └── app/
         ├── routes/    qa.py, sessions.py
         ├── schemas/   qa_schema.py, chat_schema.py
-        ├── services/  vision.py, chat.py, sessions.py, prompt_builder.py, uploads.py
+        ├── services/  vision.py, chat.py, sessions.py, db.py, prompt_builder.py, uploads.py
         └── prompts/   qa_instructions.txt, chat_instructions.txt
 ```
