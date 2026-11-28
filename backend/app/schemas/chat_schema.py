@@ -30,9 +30,32 @@ class ChatMessage(BaseModel):
 class SessionSummary(BaseModel):
     session_id: str
     created_at: datetime
+    updated_at: datetime
     original_prompt: str
     assets: list[ImageAsset]
     messages: list[ChatMessage]
+
+
+class SessionListItem(BaseModel):
+    session_id: str
+    title: str
+    created_at: datetime
+    updated_at: datetime
+    asset_count: int
+    message_count: int
+    report_count: int
+    latest_message: str | None = None
+
+
+class SessionListResponse(BaseModel):
+    items: list[SessionListItem]
+    total: int
+
+
+class SessionReportItem(BaseModel):
+    message_id: str
+    created_at: datetime
+    report: QAReport
 
 
 class PromptUpdate(BaseModel):

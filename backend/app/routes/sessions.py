@@ -1,6 +1,6 @@
 from typing import get_args
 
-from fastapi import APIRouter, File, Form, HTTPException, Response, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Query, Response, UploadFile
 from fastapi.responses import FileResponse
 
 from app.config import SESSION_DIR
@@ -11,6 +11,9 @@ from app.schemas.chat_schema import (
     MessageExchange,
     MessageRequest,
     PromptUpdate,
+    SessionListItem,
+    SessionListResponse,
+    SessionReportItem,
     SessionSummary,
 )
 from app.services import chat
@@ -36,9 +39,34 @@ def _summary(state: SessionState) -> SessionSummary:
     return SessionSummary(
         session_id=state.id,
         created_at=state.created_at,
+        updated_at=state.updated_at,
         original_prompt=state.original_prompt,
         assets=state.assets,
         messages=state.messages,
+    )
+
+
+@router.get("", response_model=SessionListResponse)
+async def list_sessions(
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> SessionListResponse:
+    listings, total = store.list_summaries(limit, offset)
+    return SessionListResponse(
+        items=[
+            SessionListItem(
+                session_id=item.id,
+                title=item.title,
+                created_at=item.created_at,
+                updated_at=item.updated_at,
+                asset_count=item.asset_count,
+                message_count=item.message_count,
+                report_count=item.report_count,
+                latest_message=item.latest_message,
+            )
+            for item in listings
+        ],
+        total=total,
     )
 
 
@@ -62,6 +90,16 @@ async def update_session(session_id: str, update: PromptUpdate) -> SessionSummar
 @router.get("/{session_id}/history", response_model=list[ChatMessage])
 async def get_history(session_id: str) -> list[ChatMessage]:
     return _require(session_id).messages
+
+
+@router.get("/{session_id}/reports", response_model=list[SessionReportItem])
+async def get_reports(session_id: str) -> list[SessionReportItem]:
+    state = _require(session_id)
+    return [
+        SessionReportItem(message_id=message.id, created_at=message.created_at, report=message.report)
+        for message in state.messages
+        if message.report is not None
+    ]
 
 
 @router.post("/{session_id}/messages", response_model=MessageExchange)
