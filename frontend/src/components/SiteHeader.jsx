@@ -1,4 +1,4 @@
-import { navigate, ROUTES, useRoute } from "../router";
+import { matchRoute, navigate, ROUTES, useRoute } from "../router";
 
 function FrameMark() {
   return (
@@ -39,7 +39,10 @@ function NavLink({ href, label, active }) {
 
 export default function SiteHeader({ right = null }) {
   const path = useRoute();
-  const studioActive = path === ROUTES.studio;
+  const route = matchRoute(path);
+  const workflowActive = route.name === "workflow";
+  const dashboardActive = route.name === "dashboard" || route.name === "session";
+  const studioActive = route.name === "studio";
 
   return (
     <header className="border-b border-line/70">
@@ -60,7 +63,8 @@ export default function SiteHeader({ right = null }) {
         </a>
 
         <nav className="flex items-center gap-1" aria-label="Primary">
-          <NavLink href={ROUTES.workflow} label="Workflow" active={!studioActive} />
+          <NavLink href={ROUTES.workflow} label="Workflow" active={workflowActive} />
+          <NavLink href={ROUTES.dashboard} label="Dashboard" active={dashboardActive} />
           <NavLink href={ROUTES.studio} label="Conversation Studio" active={studioActive} />
         </nav>
 

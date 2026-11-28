@@ -1,8 +1,45 @@
 import ChatStudio from "./pages/ChatStudio";
+import Dashboard from "./pages/Dashboard";
 import Workflow from "./pages/Workflow";
-import { ROUTES, useRoute } from "./router";
+import SiteHeader from "./components/SiteHeader";
+import { matchRoute, navigate, ROUTES, useRoute } from "./router";
+
+function NotFound() {
+  return (
+    <div className="min-h-screen">
+      <SiteHeader />
+      <main className="mx-auto flex min-h-[60vh] max-w-6xl items-center justify-center px-6">
+        <div className="max-w-md text-center">
+          <p className="eyebrow mb-3">404</p>
+          <h1 className="font-display text-[32px] text-ivory">Page not found</h1>
+          <p className="mt-2 text-[13px] leading-relaxed text-muted">
+            That route does not exist in IMG QA.
+          </p>
+          <button
+            type="button"
+            onClick={() => navigate(ROUTES.workflow)}
+            className="mt-5 rounded-lg border border-line px-4 py-2 font-mono text-[10px] uppercase tracking-[0.16em] text-muted transition hover:border-amber/50 hover:text-amber"
+          >
+            Back to Workflow
+          </button>
+        </div>
+      </main>
+    </div>
+  );
+}
 
 export default function App() {
   const path = useRoute();
-  return path === ROUTES.studio ? <ChatStudio /> : <Workflow />;
+  const route = matchRoute(path);
+
+  switch (route.name) {
+    case "dashboard":
+      return <Dashboard />;
+    case "studio":
+      return <ChatStudio />;
+    case "workflow":
+      return <Workflow />;
+    default:
+      return <NotFound />;
+  }
 }

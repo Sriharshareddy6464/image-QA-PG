@@ -37,6 +37,10 @@ export async function getSession(sessionId) {
   return request(`/api/sessions/${sessionId}`);
 }
 
+export async function listSessions({ limit = 50, offset = 0 } = {}) {
+  return request(`/api/sessions?limit=${limit}&offset=${offset}`);
+}
+
 export async function updatePrompt(sessionId, originalPrompt) {
   return request(`/api/sessions/${sessionId}`, {
     method: "PATCH",
