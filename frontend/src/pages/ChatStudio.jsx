@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import ChatComposer from "../components/ChatComposer";
 import ChatMessageBubble from "../components/ChatMessageBubble";
 import ContextPanel from "../components/ContextPanel";
+import SiteHeader from "../components/SiteHeader";
 import {
   SESSION_STORAGE_KEY,
   createSession,
@@ -27,22 +28,6 @@ const QUICK_ACTIONS = [
   "What are the deviations?",
   "Fix my original prompt",
 ];
-
-function FrameMark() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-      className="h-[18px] w-[18px] text-amber"
-      aria-hidden="true"
-    >
-      <rect x="3" y="3" width="18" height="18" rx="2.5" />
-      <path d="M3 9h18M9 9v12" opacity="0.55" />
-    </svg>
-  );
-}
 
 function Spinner({ className = "h-4 w-4" }) {
   return (
@@ -297,19 +282,9 @@ export default function ChatStudio() {
 
   return (
     <div className="min-h-screen">
-      <header className="border-b border-line/70">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-6 py-4">
-          <div className="flex items-center gap-2.5">
-            <FrameMark />
-            <span className="whitespace-nowrap text-[13px] font-semibold tracking-[0.08em]">
-              IMG QA
-            </span>
-            <span className="hidden text-line sm:inline">/</span>
-            <span className="hidden whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.18em] text-muted sm:inline">
-              Conversation Studio
-            </span>
-          </div>
-          <div className="flex items-center gap-4">
+      <SiteHeader
+        right={
+          <>
             <span className="hidden items-center gap-2 whitespace-nowrap font-mono text-[9px] uppercase tracking-[0.16em] text-muted sm:flex">
               <span className={["h-1.5 w-1.5 rounded-full", apiDot].join(" ")} />
               {apiLabel}
@@ -322,9 +297,9 @@ export default function ChatStudio() {
             >
               New session
             </button>
-          </div>
-        </div>
-      </header>
+          </>
+        }
+      />
 
       {booting ? (
         <main className="mx-auto flex min-h-[60vh] max-w-6xl items-center justify-center px-6">
@@ -464,7 +439,7 @@ export default function ChatStudio() {
       <footer className="border-t border-line/70">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-6 py-5 font-mono text-[9px] uppercase tracking-[0.16em] text-muted/60">
           <span>IMG QA · Conversational production supervisor</span>
-          <span>Gemini multimodal · v0.3</span>
+          <span>Gemini multimodal · v0.4</span>
         </div>
       </footer>
     </div>
