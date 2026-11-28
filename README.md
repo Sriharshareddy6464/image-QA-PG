@@ -2,10 +2,12 @@
 
 Conversational AI production supervisor for generated filmmaking frames.
 
-Create a production session, upload your character, environment and mastershot
-references, the original generation prompt and generated frames, then keep asking about
-character consistency, environment continuity, composition, deviations and prompt fixes.
-IMG QA keeps the session context, so follow-up questions never need a re-upload.
+The app opens on a **Production Workflow** launchpad with the team's manual, Gems, n8n
+forms, datasets and sheet templates. From there, open **Conversation Studio**: create a
+production session, upload character, environment and mastershot references, the
+original generation prompt and generated frames, then keep asking about character
+consistency, environment continuity, composition, deviations and prompt fixes. IMG QA
+keeps the session context, so follow-up questions never need a re-upload.
 
 **MVP boundary:** IMG QA evaluates, explains and corrects prompts. It never generates or
 edits images.
@@ -13,6 +15,10 @@ edits images.
 ## Status
 
 **MVP 2 — complete and live-verified** against the Gemini API.
+
+- Workflow launchpad at `/` (the default landing page) with the operation manual, six
+  Gemini Gems, four n8n forms, six datasets, two sheet templates and a primary action
+  into Conversation Studio; external links open in a new tab
 
 - Conversational Studio: production context sidebar (references, generated versions,
   original prompt) plus a chat view with attachments and quick actions
@@ -54,9 +60,13 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173. Vite proxies `/api` to `http://127.0.0.1:8000`, so both
+Open http://localhost:5173 to land on the Workflow page; Conversation Studio lives at
+http://localhost:5173/studio. Vite proxies `/api` to `http://127.0.0.1:8000`, so both
 servers must be running. The header shows `API online · key missing` until
-`GEMINI_API_KEY` is set and the backend restarted.
+`GEMINI_API_KEY` is set and the backend restarted. Routing is a small path-based
+switch (`src/router.js`, `pushState`) — no router dependency. If you serve the built
+`dist/` from a static host, configure an SPA fallback so `/studio` resolves to
+`index.html`.
 
 ## Configuration
 
@@ -148,7 +158,10 @@ cd backend
 It checks creation, validation errors, uploads, follow-ups without re-upload, report
 generation, version comparison, history, session isolation and deletion. Add `--legacy`
 to include the one-shot endpoint. Browser flows (uploads, chat, report rendering,
-reload persistence, mobile layout) were verified with headless Chrome.
+reload persistence, mobile layout) were verified with headless Chrome. The Workflow page
+was verified for default routing, all 19 resource links (exact URLs, `target="_blank"`,
+`rel="noopener noreferrer"`), the separate Success/Skip/Failure datasets, navigation in
+both directions and session recovery.
 
 ## Analysis pipeline
 
@@ -169,10 +182,12 @@ Instructions live in `backend/app/prompts/` (`qa_instructions.txt`,
 img-qa/
 ├── frontend/          React + Vite + Tailwind
 │   └── src/
-│       ├── components/  ChatComposer, ChatMessageBubble, ContextPanel, AssetTile,
-│       │                QAReport, CorrectedPrompt, ImageDropzone, PromptInput, ...
-│       ├── pages/       ChatStudio.jsx (conversation), Studio.jsx (legacy one-shot)
-│       └── services/    sessionApi.js, qaApi.js
+│       ├── components/  SiteHeader, ChatComposer, ChatMessageBubble, ContextPanel,
+│       │                AssetTile, QAReport, CorrectedPrompt, ImageDropzone, ...
+│       ├── data/        workflow.js (stage + resource links)
+│       ├── pages/       Workflow.jsx (landing), ChatStudio.jsx, Studio.jsx (legacy)
+│       ├── services/    sessionApi.js, qaApi.js
+│       └── router.js    path-based / and /studio switch
 └── backend/           FastAPI
     ├── scripts/       smoke_conversation.py
     └── app/
