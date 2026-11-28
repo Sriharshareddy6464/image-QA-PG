@@ -15,9 +15,11 @@ async function request(path, options) {
   const data = await response.json().catch(() => null);
   if (!response.ok) {
     const detail = data?.detail;
-    throw new Error(
+    const error = new Error(
       typeof detail === "string" ? detail : `Request failed with status ${response.status}.`,
     );
+    error.status = response.status;
+    throw error;
   }
   return data;
 }

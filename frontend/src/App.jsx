@@ -1,5 +1,6 @@
 import ChatStudio from "./pages/ChatStudio";
 import Dashboard from "./pages/Dashboard";
+import SessionDetail from "./pages/SessionDetail";
 import Workflow from "./pages/Workflow";
 import SiteHeader from "./components/SiteHeader";
 import { matchRoute, navigate, ROUTES, useRoute } from "./router";
@@ -35,6 +36,8 @@ export default function App() {
   switch (route.name) {
     case "dashboard":
       return <Dashboard />;
+    case "session":
+      return <SessionDetail key={route.params.sessionId} sessionId={route.params.sessionId} />;
     case "studio":
       return <ChatStudio />;
     case "workflow":
