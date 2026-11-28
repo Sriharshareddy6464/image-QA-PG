@@ -55,7 +55,7 @@ async def get_session(session_id: str) -> SessionSummary:
 @router.patch("/{session_id}", response_model=SessionSummary)
 async def update_session(session_id: str, update: PromptUpdate) -> SessionSummary:
     state = _require(session_id)
-    state.original_prompt = update.original_prompt.strip()
+    store.set_prompt(state, update.original_prompt.strip())
     return _summary(state)
 
 
