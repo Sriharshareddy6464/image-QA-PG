@@ -39,7 +39,7 @@ export default function App() {
     case "session":
       return <SessionDetail key={route.params.sessionId} sessionId={route.params.sessionId} />;
     case "studio":
-      return <ChatStudio />;
+      return <ChatStudio key={route.params.sessionId ?? "auto"} sessionId={route.params.sessionId ?? null} />;
     case "workflow":
       return <Workflow />;
     default:

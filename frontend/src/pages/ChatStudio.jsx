@@ -6,7 +6,6 @@ import SiteHeader from "../components/SiteHeader";
 import {
   SESSION_STORAGE_KEY,
   createSession,
-  deleteSession,
   ensureSession,
   getSession,
   removeImage,
@@ -15,6 +14,7 @@ import {
   uploadImage,
 } from "../services/sessionApi";
 import { checkHealth } from "../services/qaApi";
+import { navigate, replaceRoute, ROUTES, studioSessionRoute } from "../router";
 
 const ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -77,10 +77,23 @@ function formatSessionStamp(iso) {
   return date.toLocaleDateString([], { month: "short", day: "numeric" });
 }
 
-export default function ChatStudio() {
+// Shared so StrictMode's double effect boots one session instead of creating two.
+let autoSessionRequest = null;
+
+function autoSession() {
+  if (!autoSessionRequest) {
+    autoSessionRequest = ensureSession().finally(() => {
+      autoSessionRequest = null;
+    });
+  }
+  return autoSessionRequest;
+}
+
+export default function ChatStudio({ sessionId = null }) {
   const [session, setSession] = useState(null);
   const [booting, setBooting] = useState(true);
   const [bootError, setBootError] = useState("");
+  const [bootAttempt, setBootAttempt] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState("");
@@ -106,7 +119,23 @@ export default function ChatStudio() {
     let active = true;
     (async () => {
       try {
-        const loaded = await ensureSession();
+        let loaded;
+        if (sessionId) {
+          try {
+            loaded = await getSession(sessionId);
+          } catch (err) {
+            if (err.status === 404) {
+              throw new Error(
+                "This session could not be found. It may have been deleted — open the Dashboard to pick another session.",
+              );
+            }
+            throw err;
+          }
+        } else {
+          loaded = await autoSession();
+          replaceRoute(studioSessionRoute(loaded.session_id));
+        }
+        window.localStorage.setItem(SESSION_STORAGE_KEY, loaded.session_id);
         if (!active) return;
         setSession(loaded);
         setPromptDraft(loaded.original_prompt);
@@ -120,7 +149,7 @@ export default function ChatStudio() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [sessionId, bootAttempt]);
 
   const messages = session?.messages ?? [];
   const assetsById = useMemo(
@@ -236,30 +265,14 @@ export default function ChatStudio() {
   }
 
   async function handleNewSession() {
-    if (busy) return;
-    if (
-      messages.length &&
-      !window.confirm("Start a new production session? The current conversation and uploads will be cleared.")
-    ) {
-      return;
-    }
-    setBooting(true);
-    setBootError("");
+    if (busy || booting) return;
     setError("");
     try {
-      if (session) await deleteSession(session.session_id).catch(() => {});
-      window.localStorage.removeItem(SESSION_STORAGE_KEY);
       const next = await createSession();
       window.localStorage.setItem(SESSION_STORAGE_KEY, next.session_id);
-      setSession(next);
-      setPromptDraft("");
-      setPromptDirty(false);
-      setDraft("");
-      setPending([]);
+      navigate(studioSessionRoute(next.session_id));
     } catch (err) {
-      setBootError(err.message);
-    } finally {
-      setBooting(false);
+      setError(err.message);
     }
   }
 
@@ -314,13 +327,26 @@ export default function ChatStudio() {
         <main className="mx-auto flex min-h-[60vh] max-w-6xl items-center justify-center px-6">
           <div className="max-w-md rounded-xl border border-ember/35 bg-ember/[0.06] px-5 py-5 text-center">
             <p className="text-[13px] leading-relaxed text-ember">{bootError}</p>
-            <button
-              type="button"
-              onClick={() => window.location.reload()}
-              className="mt-4 rounded-lg border border-ember/50 px-4 py-2 font-mono text-[10px] uppercase tracking-[0.16em] text-ember transition hover:bg-ember/10"
-            >
-              Retry
-            </button>
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setBooting(true);
+                  setBootError("");
+                  setBootAttempt((attempt) => attempt + 1);
+                }}
+                className="rounded-lg border border-ember/50 px-4 py-2 font-mono text-[10px] uppercase tracking-[0.16em] text-ember transition hover:bg-ember/10"
+              >
+                Retry
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate(ROUTES.dashboard)}
+                className="rounded-lg border border-line px-4 py-2 font-mono text-[10px] uppercase tracking-[0.16em] text-muted transition hover:border-amber/50 hover:text-amber"
+              >
+                Open Dashboard
+              </button>
+            </div>
           </div>
         </main>
       ) : session ? (
