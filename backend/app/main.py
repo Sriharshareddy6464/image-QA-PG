@@ -4,7 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.config import ALLOWED_ORIGINS
-from app.routes import qa, sessions
+from app.routes import projects, qa, sessions
 from app.services import vision
 
 app = FastAPI(title="IMG QA API", version="0.1.0")
@@ -19,6 +19,7 @@ app.add_middleware(
 
 app.include_router(qa.router)
 app.include_router(sessions.router)
+app.include_router(projects.router)
 
 
 @app.exception_handler(RequestValidationError)

@@ -32,7 +32,7 @@ def _parse(value: str) -> datetime:
     return datetime.fromisoformat(value)
 
 
-def derive_title(*candidates: str | None) -> str:
+def derive_title(*candidates: str | None, fallback: str = "Untitled Session") -> str:
     for raw in candidates:
         if not raw:
             continue
@@ -41,7 +41,7 @@ def derive_title(*candidates: str | None) -> str:
             if len(text) <= TITLE_LIMIT:
                 return text
             return text[: TITLE_LIMIT - 1].rstrip() + "…"
-    return "Untitled Session"
+    return fallback
 
 
 @dataclass
