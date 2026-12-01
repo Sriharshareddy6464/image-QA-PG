@@ -1,11 +1,18 @@
+import logging
 import threading
+import time
 from pathlib import Path
 
-from sqlalchemy import event
+from sqlalchemy import event, text
 from sqlalchemy.engine import Engine, create_engine
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 from app.config import BACKEND_DIR, DATABASE_URL
+
+logger = logging.getLogger(__name__)
+
+MIGRATION_ATTEMPTS = 30
+MIGRATION_RETRY_SECONDS = 2.0
 
 
 class Base(DeclarativeBase):
@@ -55,7 +62,32 @@ def _run_migrations(url: str) -> None:
     config = Config(str(BACKEND_DIR / "alembic.ini"))
     config.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
     config.set_main_option("sqlalchemy.url", url.replace("%", "%%"))
-    command.upgrade(config, "head")
+
+    attempts = 1 if url.startswith("sqlite") else MIGRATION_ATTEMPTS
+    for attempt in range(1, attempts + 1):
+        try:
+            command.upgrade(config, "head")
+            return
+        except Exception as exc:  # transient: database still starting
+            if attempt == attempts:
+                raise
+            logger.warning(
+                "Database not ready for migrations (attempt %s/%s): %s",
+                attempt,
+                attempts,
+                exc.__class__.__name__,
+            )
+            time.sleep(MIGRATION_RETRY_SECONDS)
+
+
+def ping(url: str) -> bool:
+    try:
+        engine = get_engine(url)
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+        return True
+    except Exception:
+        return False
 
 
 def make_session_factory(url: str) -> sessionmaker:

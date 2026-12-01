@@ -3,9 +3,9 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.config import ALLOWED_ORIGINS
+from app.config import ALLOWED_ORIGINS, DATABASE_URL
 from app.routes import projects, qa, sessions
-from app.services import vision
+from app.services import cache, database, vision
 
 app = FastAPI(title="IMG QA API", version="0.1.0")
 
@@ -40,4 +40,11 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
 
 @app.get("/api/health")
 async def health():
-    return {"status": "ok", "ai_configured": vision.is_configured()}
+    database_ok = database.ping(DATABASE_URL)
+    return {
+        "status": "ok" if database_ok else "degraded",
+        "ai_configured": vision.is_configured(),
+        "database_ok": database_ok,
+        "redis_configured": cache.is_configured(),
+        "redis_ok": cache.ping(),
+    }
