@@ -1,15 +1,20 @@
 import json
+import os
 import shutil
-import sqlite3
 import threading
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
+from sqlalchemy import delete, func, select
+from sqlalchemy.exc import SQLAlchemyError
+
+from app.config import DATABASE_URL
+from app.models import AssetRow, MessageRow, SessionRow
 from app.schemas.chat_schema import AssetRole, ChatMessage, ImageAsset
 from app.schemas.qa_schema import QAReport
-from app.services import db
+from app.services import database
 
 EXTENSIONS = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp"}
 TITLE_LIMIT = 64
@@ -62,141 +67,188 @@ class SessionListing:
     latest_message: str | None
 
 
+def _asset_schema(row: AssetRow) -> ImageAsset:
+    return ImageAsset(
+        id=row.id,
+        role=row.role,
+        filename=row.filename,
+        mime_type=row.mime_type,
+        size_bytes=row.size_bytes,
+        created_at=_parse(row.created_at),
+    )
+
+
+def _message_schema(row: MessageRow) -> ChatMessage:
+    return ChatMessage(
+        id=row.id,
+        role=row.role,
+        text=row.text,
+        created_at=_parse(row.created_at),
+        asset_ids=json.loads(row.asset_ids or "[]"),
+        report=QAReport.model_validate_json(row.report) if row.report else None,
+        corrected_prompt=row.corrected_prompt,
+    )
+
+
 class SessionStore:
-    """SQLite-backed session metadata with on-disk image storage."""
+    """SQLAlchemy-backed session metadata with on-disk image storage."""
 
     def __init__(self, root: Path, db_path: Path | None = None):
         self.root = root
         self.root.mkdir(parents=True, exist_ok=True)
         self.db_path = Path(db_path) if db_path else root.parent / "imgqa.db"
-        self._conn = db.connect(self.db_path)
-        db.migrate(self._conn)
+        if db_path:
+            self._url = database.sqlite_url(self.db_path)
+        elif os.getenv("DATABASE_URL", "").strip():
+            self._url = DATABASE_URL
+        else:
+            self._url = database.sqlite_url(self.db_path)
+        self._factory = database.make_session_factory(self._url)
         self._lock = threading.Lock()
         self._ensure_dirs()
 
     def _ensure_dirs(self) -> None:
-        rows = self._conn.execute("SELECT id FROM sessions").fetchall()
-        for row in rows:
-            (self.root / row["id"]).mkdir(parents=True, exist_ok=True)
+        with self._factory() as session:
+            ids = session.scalars(select(SessionRow.id)).all()
+        for session_id in ids:
+            (self.root / session_id).mkdir(parents=True, exist_ok=True)
 
     def close(self) -> None:
-        self._conn.close()
+        database.get_engine(self._url).dispose()
 
-    def _touch(self, session_id: str, moment: datetime) -> None:
-        self._conn.execute(
-            "UPDATE sessions SET updated_at = ? WHERE id = ?",
-            (_iso(moment), session_id),
-        )
+    def _touch(self, session, session_id: str, moment: datetime) -> None:
+        row = session.get(SessionRow, session_id)
+        if row is not None:
+            row.updated_at = _iso(moment)
 
     def create(self) -> SessionState:
         session_id = uuid.uuid4().hex[:12]
         created = _now()
-        with self._lock:
-            self._conn.execute(
-                "INSERT INTO sessions (id, created_at, updated_at, original_prompt) "
-                "VALUES (?, ?, ?, '')",
-                (session_id, _iso(created), _iso(created)),
+        with self._lock, self._factory.begin() as session:
+            session.add(
+                SessionRow(
+                    id=session_id,
+                    created_at=_iso(created),
+                    updated_at=_iso(created),
+                    original_prompt="",
+                )
             )
-            self._conn.commit()
         (self.root / session_id).mkdir(parents=True, exist_ok=True)
         return SessionState(id=session_id, created_at=created, updated_at=created)
 
     def get(self, session_id: str) -> SessionState | None:
-        row = self._conn.execute(
-            "SELECT * FROM sessions WHERE id = ?", (session_id,)
-        ).fetchone()
-        if row is None:
-            return None
-
-        asset_rows = self._conn.execute(
-            "SELECT * FROM assets WHERE session_id = ? ORDER BY seq", (session_id,)
-        ).fetchall()
-        message_rows = self._conn.execute(
-            "SELECT * FROM messages WHERE session_id = ? ORDER BY seq", (session_id,)
-        ).fetchall()
-
-        assets = [
-            ImageAsset(
-                id=item["id"],
-                role=item["role"],
-                filename=item["filename"],
-                mime_type=item["mime_type"],
-                size_bytes=item["size_bytes"],
-                created_at=_parse(item["created_at"]),
+        with self._factory() as session:
+            row = session.get(SessionRow, session_id)
+            if row is None:
+                return None
+            asset_rows = session.scalars(
+                select(AssetRow)
+                .where(AssetRow.session_id == session_id)
+                .order_by(AssetRow.seq)
+            ).all()
+            message_rows = session.scalars(
+                select(MessageRow)
+                .where(MessageRow.session_id == session_id)
+                .order_by(MessageRow.seq)
+            ).all()
+            return SessionState(
+                id=row.id,
+                created_at=_parse(row.created_at),
+                updated_at=_parse(row.updated_at),
+                original_prompt=row.original_prompt,
+                assets=[_asset_schema(item) for item in asset_rows],
+                messages=[_message_schema(item) for item in message_rows],
             )
-            for item in asset_rows
-        ]
-        messages = [
-            ChatMessage(
-                id=item["id"],
-                role=item["role"],
-                text=item["text"],
-                created_at=_parse(item["created_at"]),
-                asset_ids=json.loads(item["asset_ids"] or "[]"),
-                report=QAReport.model_validate_json(item["report"]) if item["report"] else None,
-                corrected_prompt=item["corrected_prompt"],
-            )
-            for item in message_rows
-        ]
-        return SessionState(
-            id=row["id"],
-            created_at=_parse(row["created_at"]),
-            updated_at=_parse(row["updated_at"]),
-            original_prompt=row["original_prompt"],
-            assets=assets,
-            messages=messages,
-        )
 
     def list_summaries(self, limit: int, offset: int) -> tuple[list[SessionListing], int]:
-        total = self._conn.execute("SELECT COUNT(*) FROM sessions").fetchone()[0]
-        rows = self._conn.execute(
-            """
-            SELECT
-                s.id, s.created_at, s.updated_at, s.original_prompt,
-                (SELECT COUNT(*) FROM assets a WHERE a.session_id = s.id) AS asset_count,
-                (SELECT COUNT(*) FROM messages m WHERE m.session_id = s.id) AS message_count,
-                (SELECT COUNT(*) FROM messages m WHERE m.session_id = s.id AND m.report IS NOT NULL) AS report_count,
-                (SELECT m.text FROM messages m WHERE m.session_id = s.id ORDER BY m.seq DESC LIMIT 1) AS latest_message,
-                (SELECT m.text FROM messages m WHERE m.session_id = s.id AND m.role = 'user' ORDER BY m.seq ASC LIMIT 1) AS first_user_message
-            FROM sessions s
-            ORDER BY s.updated_at DESC
-            LIMIT ? OFFSET ?
-            """,
-            (limit, offset),
-        ).fetchall()
+        asset_count = (
+            select(func.count(AssetRow.seq))
+            .where(AssetRow.session_id == SessionRow.id)
+            .scalar_subquery()
+        )
+        message_count = (
+            select(func.count(MessageRow.seq))
+            .where(MessageRow.session_id == SessionRow.id)
+            .scalar_subquery()
+        )
+        report_count = (
+            select(func.count(MessageRow.seq))
+            .where(
+                MessageRow.session_id == SessionRow.id,
+                MessageRow.report.is_not(None),
+            )
+            .scalar_subquery()
+        )
+        latest_message = (
+            select(MessageRow.text)
+            .where(MessageRow.session_id == SessionRow.id)
+            .order_by(MessageRow.seq.desc())
+            .limit(1)
+            .scalar_subquery()
+        )
+        first_user_message = (
+            select(MessageRow.text)
+            .where(
+                MessageRow.session_id == SessionRow.id,
+                MessageRow.role == "user",
+            )
+            .order_by(MessageRow.seq.asc())
+            .limit(1)
+            .scalar_subquery()
+        )
+
+        statement = (
+            select(
+                SessionRow,
+                asset_count.label("asset_count"),
+                message_count.label("message_count"),
+                report_count.label("report_count"),
+                latest_message.label("latest_message"),
+                first_user_message.label("first_user_message"),
+            )
+            .order_by(SessionRow.updated_at.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+        with self._factory() as session:
+            rows = session.execute(statement).all()
+            total = session.scalar(select(func.count(SessionRow.id))) or 0
+
         listings = [
             SessionListing(
-                id=row["id"],
-                created_at=_parse(row["created_at"]),
-                updated_at=_parse(row["updated_at"]),
-                title=derive_title(row["first_user_message"], row["original_prompt"]),
-                original_prompt=row["original_prompt"],
-                asset_count=row["asset_count"],
-                message_count=row["message_count"],
-                report_count=row["report_count"],
-                latest_message=row["latest_message"],
+                id=row.SessionRow.id,
+                created_at=_parse(row.SessionRow.created_at),
+                updated_at=_parse(row.SessionRow.updated_at),
+                title=derive_title(row.first_user_message, row.SessionRow.original_prompt),
+                original_prompt=row.SessionRow.original_prompt,
+                asset_count=row.asset_count,
+                message_count=row.message_count,
+                report_count=row.report_count,
+                latest_message=row.latest_message,
             )
             for row in rows
         ]
         return listings, total
 
     def delete(self, session_id: str) -> bool:
-        with self._lock:
-            cursor = self._conn.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
-            self._conn.commit()
-        if cursor.rowcount == 0:
+        with self._lock, self._factory.begin() as session:
+            result = session.execute(
+                delete(SessionRow).where(SessionRow.id == session_id)
+            )
+            removed = result.rowcount or 0
+        if removed == 0:
             return False
         shutil.rmtree(self.root / session_id, ignore_errors=True)
         return True
 
     def set_prompt(self, state: SessionState, text: str) -> SessionState:
         moment = _now()
-        with self._lock:
-            self._conn.execute(
-                "UPDATE sessions SET original_prompt = ?, updated_at = ? WHERE id = ?",
-                (text, _iso(moment), state.id),
-            )
-            self._conn.commit()
+        with self._lock, self._factory.begin() as session:
+            row = session.get(SessionRow, state.id)
+            if row is None:
+                raise KeyError(state.id)
+            row.original_prompt = text
+            row.updated_at = _iso(moment)
         state.original_prompt = text
         state.updated_at = moment
         return state
@@ -233,23 +285,20 @@ class SessionStore:
         self.asset_path(state, asset).write_bytes(data)
         moment = _now()
         try:
-            with self._lock:
-                self._conn.execute(
-                    "INSERT INTO assets (id, session_id, role, filename, mime_type, "
-                    "size_bytes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    (
-                        asset.id,
-                        state.id,
-                        asset.role,
-                        asset.filename,
-                        asset.mime_type,
-                        asset.size_bytes,
-                        _iso(asset.created_at),
-                    ),
+            with self._lock, self._factory.begin() as session:
+                session.add(
+                    AssetRow(
+                        id=asset.id,
+                        session_id=state.id,
+                        role=asset.role,
+                        filename=asset.filename,
+                        mime_type=asset.mime_type,
+                        size_bytes=asset.size_bytes,
+                        created_at=_iso(asset.created_at),
+                    )
                 )
-                self._touch(state.id, moment)
-                self._conn.commit()
-        except sqlite3.Error:
+                self._touch(session, state.id, moment)
+        except SQLAlchemyError:
             self.asset_path(state, asset).unlink(missing_ok=True)
             raise
         state.assets.append(asset)
@@ -261,13 +310,15 @@ class SessionStore:
         if asset is None:
             return False
         moment = _now()
-        with self._lock:
-            self._conn.execute(
-                "DELETE FROM assets WHERE id = ? AND session_id = ?",
-                (asset_id, state.id),
+        with self._lock, self._factory.begin() as session:
+            result = session.execute(
+                delete(AssetRow).where(
+                    AssetRow.id == asset_id, AssetRow.session_id == state.id
+                )
             )
-            self._touch(state.id, moment)
-            self._conn.commit()
+            if not result.rowcount:
+                return False
+            self._touch(session, state.id, moment)
         self.asset_path(state, asset).unlink(missing_ok=True)
         state.assets.remove(asset)
         state.updated_at = moment
@@ -280,23 +331,20 @@ class SessionStore:
         moment = _now()
         message = ChatMessage(id=uuid.uuid4().hex[:12], role=role, text=text, created_at=moment, **extra)
         report = message.report.model_dump_json() if message.report else None
-        with self._lock:
-            self._conn.execute(
-                "INSERT INTO messages (id, session_id, role, text, created_at, asset_ids, "
-                "report, corrected_prompt) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (
-                    message.id,
-                    state.id,
-                    message.role,
-                    message.text,
-                    _iso(moment),
-                    json.dumps(message.asset_ids),
-                    report,
-                    message.corrected_prompt,
-                ),
+        with self._lock, self._factory.begin() as session:
+            session.add(
+                MessageRow(
+                    id=message.id,
+                    session_id=state.id,
+                    role=message.role,
+                    text=message.text,
+                    created_at=_iso(moment),
+                    asset_ids=json.dumps(message.asset_ids),
+                    report=report,
+                    corrected_prompt=message.corrected_prompt,
+                )
             )
-            self._touch(state.id, moment)
-            self._conn.commit()
+            self._touch(session, state.id, moment)
         state.messages.append(message)
         state.updated_at = moment
         return message
