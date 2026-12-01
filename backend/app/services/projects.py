@@ -82,6 +82,7 @@ class ProjectListing:
     updated_at: datetime
     title: str
     file_count: int
+    ready_file_count: int
     message_count: int
     latest_message: str | None
 
@@ -178,6 +179,14 @@ class ProjectStore:
             .where(ProjectFileRow.project_id == ProjectRow.id)
             .scalar_subquery()
         )
+        ready_file_count = (
+            select(func.count(ProjectFileRow.seq))
+            .where(
+                ProjectFileRow.project_id == ProjectRow.id,
+                ProjectFileRow.processing_status == "ready",
+            )
+            .scalar_subquery()
+        )
         message_count = (
             select(func.count(ProjectMessageRow.seq))
             .where(ProjectMessageRow.project_id == ProjectRow.id)
@@ -204,6 +213,7 @@ class ProjectStore:
             select(
                 ProjectRow,
                 file_count.label("file_count"),
+                ready_file_count.label("ready_file_count"),
                 message_count.label("message_count"),
                 latest_message.label("latest_message"),
                 first_user_message.label("first_user_message"),
@@ -223,6 +233,7 @@ class ProjectStore:
                 updated_at=_parse(row.ProjectRow.updated_at),
                 title=derive_project_title(row.first_user_message),
                 file_count=row.file_count,
+                ready_file_count=row.ready_file_count,
                 message_count=row.message_count,
                 latest_message=row.latest_message,
             )

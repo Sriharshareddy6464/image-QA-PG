@@ -1,5 +1,6 @@
 import ChatStudio from "./pages/ChatStudio";
 import Dashboard from "./pages/Dashboard";
+import ProjectDetail from "./pages/ProjectDetail";
 import ProjectStudio from "./pages/ProjectStudio";
 import SessionDetail from "./pages/SessionDetail";
 import Workflow from "./pages/Workflow";
@@ -39,6 +40,8 @@ export default function App() {
       return <Dashboard />;
     case "session":
       return <SessionDetail key={route.params.sessionId} sessionId={route.params.sessionId} />;
+    case "project":
+      return <ProjectDetail key={route.params.projectId} projectId={route.params.projectId} />;
     case "studio":
       return <ChatStudio key={route.params.sessionId ?? "auto"} sessionId={route.params.sessionId ?? null} />;
     case "projectStudio":

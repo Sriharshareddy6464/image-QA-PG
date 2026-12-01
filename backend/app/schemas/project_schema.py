@@ -41,6 +41,7 @@ class ProjectListItem(BaseModel):
     created_at: datetime
     updated_at: datetime
     file_count: int
+    ready_file_count: int = 0
     message_count: int
     latest_message: str | None = None
 

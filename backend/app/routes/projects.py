@@ -89,6 +89,7 @@ async def list_projects(
                 created_at=item.created_at,
                 updated_at=item.updated_at,
                 file_count=item.file_count,
+                ready_file_count=item.ready_file_count,
                 message_count=item.message_count,
                 latest_message=item.latest_message,
             )

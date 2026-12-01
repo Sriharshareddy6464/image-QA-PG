@@ -263,7 +263,8 @@ export default function SessionDetail({ sessionId }) {
 
         <header className="mb-8">
           <p className="eyebrow mb-3">
-            Session {session.session_id} · Created {formatMoment(session.created_at)}
+            <span className="text-sage">Query Session</span> · {session.session_id} · Created{" "}
+            {formatMoment(session.created_at)}
           </p>
           <h1 className="font-display text-[34px] leading-[1.1] text-ivory sm:text-[42px]">
             {title}
