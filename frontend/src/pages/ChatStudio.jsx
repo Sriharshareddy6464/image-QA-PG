@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import ChatComposer from "../components/ChatComposer";
 import ChatMessageBubble from "../components/ChatMessageBubble";
 import ContextPanel from "../components/ContextPanel";
+import NewSessionControl from "../components/NewSessionControl";
 import SiteHeader from "../components/SiteHeader";
 import {
   SESSION_STORAGE_KEY,
-  createSession,
   ensureSession,
   getSession,
   removeImage,
@@ -264,18 +264,6 @@ export default function ChatStudio({ sessionId = null }) {
     }
   }
 
-  async function handleNewSession() {
-    if (busy || booting) return;
-    setError("");
-    try {
-      const next = await createSession();
-      window.localStorage.setItem(SESSION_STORAGE_KEY, next.session_id);
-      navigate(studioSessionRoute(next.session_id));
-    } catch (err) {
-      setError(err.message);
-    }
-  }
-
   const apiLabel =
     api.online === null
       ? "Checking API"
@@ -302,14 +290,10 @@ export default function ChatStudio({ sessionId = null }) {
               <span className={["h-1.5 w-1.5 rounded-full", apiDot].join(" ")} />
               {apiLabel}
             </span>
-            <button
-              type="button"
-              onClick={handleNewSession}
-              disabled={booting || busy}
+            <NewSessionControl
+              label="New session"
               className="whitespace-nowrap rounded-lg border border-line px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.16em] text-muted transition hover:border-amber/50 hover:text-amber disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              New session
-            </button>
+            />
           </>
         }
       />

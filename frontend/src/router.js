@@ -10,8 +10,20 @@ export function dashboardSessionRoute(sessionId) {
   return `${ROUTES.dashboard}/${encodeURIComponent(sessionId)}`;
 }
 
+export function dashboardQueryRoute(sessionId) {
+  return `${ROUTES.dashboard}/query/${encodeURIComponent(sessionId)}`;
+}
+
+export function dashboardProjectRoute(projectId) {
+  return `${ROUTES.dashboard}/project/${encodeURIComponent(projectId)}`;
+}
+
 export function studioSessionRoute(sessionId) {
   return `${ROUTES.studio}/${encodeURIComponent(sessionId)}`;
+}
+
+export function projectStudioRoute(projectId) {
+  return `/projects/${encodeURIComponent(projectId)}`;
 }
 
 export function matchRoute(path) {
@@ -21,6 +33,16 @@ export function matchRoute(path) {
   if (clean === ROUTES.dashboard) return { name: "dashboard", params: {} };
   if (clean === ROUTES.studio) return { name: "studio", params: {} };
 
+  const query = clean.match(/^\/dashboard\/query\/([^/]+)$/);
+  if (query) {
+    return { name: "session", params: { sessionId: decodeURIComponent(query[1]) } };
+  }
+
+  const project = clean.match(/^\/dashboard\/project\/([^/]+)$/);
+  if (project) {
+    return { name: "project", params: { projectId: decodeURIComponent(project[1]) } };
+  }
+
   const detail = clean.match(/^\/dashboard\/([^/]+)$/);
   if (detail) {
     return { name: "session", params: { sessionId: decodeURIComponent(detail[1]) } };
@@ -29,6 +51,11 @@ export function matchRoute(path) {
   const studio = clean.match(/^\/studio\/([^/]+)$/);
   if (studio) {
     return { name: "studio", params: { sessionId: decodeURIComponent(studio[1]) } };
+  }
+
+  const projectStudio = clean.match(/^\/projects\/([^/]+)$/);
+  if (projectStudio) {
+    return { name: "projectStudio", params: { projectId: decodeURIComponent(projectStudio[1]) } };
   }
 
   return { name: "notfound", params: {} };

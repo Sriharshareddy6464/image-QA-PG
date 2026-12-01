@@ -41,8 +41,9 @@ export default function SiteHeader({ right = null }) {
   const path = useRoute();
   const route = matchRoute(path);
   const workflowActive = route.name === "workflow";
-  const dashboardActive = route.name === "dashboard" || route.name === "session";
-  const studioActive = route.name === "studio";
+  const dashboardActive =
+    route.name === "dashboard" || route.name === "session" || route.name === "project";
+  const studioActive = route.name === "studio" || route.name === "projectStudio";
 
   return (
     <header className="border-b border-line/70">
