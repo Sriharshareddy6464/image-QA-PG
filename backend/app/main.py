@@ -1,13 +1,27 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.config import ALLOWED_ORIGINS, DATABASE_URL
-from app.routes import projects, qa, sessions
-from app.services import cache, database, vision
+from app.routes import batches, projects, qa, sessions
+from app.services import ai, cache, database, vision
+from app.services.cv import engine as cv_engine
+from app.services.queue import queue
 
-app = FastAPI(title="IMG QA API", version="0.1.0")
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    queue.start()
+    try:
+        yield
+    finally:
+        queue.stop()
+
+
+app = FastAPI(title="IMG QA API", version="0.3.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -20,6 +34,7 @@ app.add_middleware(
 app.include_router(qa.router)
 app.include_router(sessions.router)
 app.include_router(projects.router)
+app.include_router(batches.router)
 
 
 @app.exception_handler(RequestValidationError)
@@ -44,7 +59,10 @@ async def health():
     return {
         "status": "ok" if database_ok else "degraded",
         "ai_configured": vision.is_configured(),
+        "text_model": ai.status(),
         "database_ok": database_ok,
         "redis_configured": cache.is_configured(),
         "redis_ok": cache.ping(),
+        "job_queue": {"mode": queue.mode(), "depth": queue.queue_depth()},
+        "computer_vision": cv_engine.engine_status(),
     }

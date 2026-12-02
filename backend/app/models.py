@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from sqlalchemy import ForeignKey, Index, Integer, String, Text
+from sqlalchemy import Float, ForeignKey, Index, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.services.database import Base
@@ -123,3 +123,271 @@ class ProjectMessageRow(Base):
     created_at: Mapped[str] = mapped_column(String(40), nullable=False)
 
     project: Mapped[ProjectRow] = relationship(back_populates="messages", passive_deletes=True)
+
+
+class BatchRow(Base):
+    __tablename__ = "batches"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    created_at: Mapped[str] = mapped_column(String(40), nullable=False)
+    updated_at: Mapped[str] = mapped_column(String(40), nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="draft")
+    conflicts_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    assets: Mapped[list[BatchAssetRow]] = relationship(
+        back_populates="batch",
+        passive_deletes=True,
+        order_by="BatchAssetRow.seq",
+        cascade="all, delete-orphan",
+    )
+    scenes: Mapped[list[BatchSceneRow]] = relationship(
+        back_populates="batch",
+        passive_deletes=True,
+        order_by="BatchSceneRow.seq",
+        cascade="all, delete-orphan",
+    )
+    messages: Mapped[list[BatchMessageRow]] = relationship(
+        back_populates="batch",
+        passive_deletes=True,
+        order_by="BatchMessageRow.seq",
+        cascade="all, delete-orphan",
+    )
+
+
+class BatchAssetRow(Base):
+    __tablename__ = "batch_assets"
+    __table_args__ = (
+        Index("idx_batch_assets_batch", "batch_id", "seq"),
+        Index("idx_batch_assets_status", "batch_id", "processing_status"),
+    )
+
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    batch_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("batches.id", ondelete="CASCADE"), nullable=False
+    )
+    category: Mapped[str] = mapped_column(String(32), nullable=False)
+    kind: Mapped[str] = mapped_column(String(48), nullable=False)
+    original_filename: Mapped[str] = mapped_column(Text, nullable=False)
+    storage_key: Mapped[str] = mapped_column(Text, nullable=False)
+    mime_type: Mapped[str] = mapped_column(String(128), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    uploaded_at: Mapped[str] = mapped_column(String(40), nullable=False)
+    processing_status: Mapped[str] = mapped_column(String(24), nullable=False, default="uploaded")
+    is_active: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    extracted_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    extracted_meta: Mapped[str | None] = mapped_column(Text, nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    batch: Mapped[BatchRow] = relationship(back_populates="assets", passive_deletes=True)
+
+
+class BatchSceneRow(Base):
+    __tablename__ = "batch_scenes"
+    __table_args__ = (
+        Index("idx_batch_scenes_batch", "batch_id", "scene_index"),
+        Index("idx_batch_scenes_key", "batch_id", "scene_key"),
+    )
+
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    batch_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("batches.id", ondelete="CASCADE"), nullable=False
+    )
+    scene_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    scene_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    scene_heading: Mapped[str | None] = mapped_column(Text, nullable=True)
+    location: Mapped[str | None] = mapped_column(Text, nullable=True)
+    time_of_day: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    environment_name: Mapped[str | None] = mapped_column(Text, nullable=True)
+    characters_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    source_asset_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    source_reference: Mapped[str | None] = mapped_column(Text, nullable=True)
+    source_kind: Mapped[str | None] = mapped_column(String(32), nullable=True)
+
+    batch: Mapped[BatchRow] = relationship(back_populates="scenes", passive_deletes=True)
+
+
+class BatchCharacterRow(Base):
+    __tablename__ = "batch_characters"
+    __table_args__ = (Index("idx_batch_characters_batch", "batch_id", "name"),)
+
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    batch_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("batches.id", ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    appearance: Mapped[str | None] = mapped_column(Text, nullable=True)
+    costume: Mapped[str | None] = mapped_column(Text, nullable=True)
+    accessories: Mapped[str | None] = mapped_column(Text, nullable=True)
+    continuity_rules: Mapped[str | None] = mapped_column(Text, nullable=True)
+    source_asset_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    source_reference: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class BatchEnvironmentRow(Base):
+    __tablename__ = "batch_environments"
+    __table_args__ = (Index("idx_batch_environments_batch", "batch_id", "name"),)
+
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    batch_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("batches.id", ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(128), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    layout: Mapped[str | None] = mapped_column(Text, nullable=True)
+    lighting: Mapped[str | None] = mapped_column(Text, nullable=True)
+    atmosphere: Mapped[str | None] = mapped_column(Text, nullable=True)
+    continuity_rules: Mapped[str | None] = mapped_column(Text, nullable=True)
+    source_asset_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    source_reference: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class BatchShotRow(Base):
+    __tablename__ = "batch_shots"
+    __table_args__ = (
+        Index("idx_batch_shots_scene", "batch_id", "scene_index", "shot_index"),
+    )
+
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    batch_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("batches.id", ondelete="CASCADE"), nullable=False
+    )
+    scene_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    scene_index: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    shot_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    shot_index: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    shot_type: Mapped[str | None] = mapped_column(Text, nullable=True)
+    camera_angle: Mapped[str | None] = mapped_column(Text, nullable=True)
+    camera_position: Mapped[str | None] = mapped_column(Text, nullable=True)
+    camera_movement: Mapped[str | None] = mapped_column(Text, nullable=True)
+    framing: Mapped[str | None] = mapped_column(Text, nullable=True)
+    composition: Mapped[str | None] = mapped_column(Text, nullable=True)
+    action: Mapped[str | None] = mapped_column(Text, nullable=True)
+    characters: Mapped[str | None] = mapped_column(Text, nullable=True)
+    prompt_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    source_asset_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    source_row: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    source_sheet: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class BatchReferenceRow(Base):
+    __tablename__ = "batch_references"
+    __table_args__ = (
+        Index("idx_batch_references_batch", "batch_id", "entity_type"),
+    )
+
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    batch_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("batches.id", ondelete="CASCADE"), nullable=False
+    )
+    entity_type: Mapped[str] = mapped_column(String(24), nullable=False)
+    entity_name: Mapped[str | None] = mapped_column(Text, nullable=True)
+    entity_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    asset_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    reference_type: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class BatchVisualEvidenceRow(Base):
+    __tablename__ = "batch_visual_evidence"
+    __table_args__ = (Index("idx_batch_evidence_asset", "asset_id", "processor"),)
+
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    batch_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    scope: Mapped[str] = mapped_column(String(16), nullable=False, default="batch")
+    asset_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    processor: Mapped[str] = mapped_column(String(48), nullable=False)
+    model_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    evidence_type: Mapped[str] = mapped_column(String(48), nullable=False)
+    coordinates: Mapped[str | None] = mapped_column(Text, nullable=True)
+    confidence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    result_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[str] = mapped_column(String(40), nullable=False)
+
+
+class AssetAnalysisRow(Base):
+    """Local visual evidence for a Query Session image."""
+
+    __tablename__ = "asset_analyses"
+    __table_args__ = (Index("idx_asset_analyses_asset", "session_id", "asset_id"),)
+
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    session_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    asset_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="queued")
+    evidence_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[str] = mapped_column(String(40), nullable=False)
+    updated_at: Mapped[str] = mapped_column(String(40), nullable=False)
+
+
+class BatchJobRow(Base):
+    __tablename__ = "batch_processing_jobs"
+    __table_args__ = (
+        Index("idx_batch_jobs_batch", "batch_id", "status"),
+        Index("idx_batch_jobs_scope", "scope", "status"),
+    )
+
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    batch_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    asset_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    scope: Mapped[str] = mapped_column(String(16), nullable=False, default="batch")
+    session_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    stage: Mapped[str] = mapped_column(String(48), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="queued")
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[str] = mapped_column(String(40), nullable=False)
+    started_at: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    finished_at: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    result_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class BatchPromptRow(Base):
+    __tablename__ = "batch_prompt_generations"
+    __table_args__ = (
+        Index("idx_batch_prompts_batch", "batch_id", "created_at"),
+        Index("idx_batch_prompts_scene", "batch_id", "scene_index"),
+    )
+
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    batch_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("batches.id", ondelete="CASCADE"), nullable=False
+    )
+    scene_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    scene_index: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    request_text: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="PASS")
+    output_text: Mapped[str] = mapped_column(Text, nullable=False)
+    meta_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[str] = mapped_column(String(40), nullable=False)
+
+
+class BatchMessageRow(Base):
+    __tablename__ = "batch_messages"
+    __table_args__ = (Index("idx_batch_messages_batch", "batch_id", "seq"),)
+
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    batch_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("batches.id", ondelete="CASCADE"), nullable=False
+    )
+    role: Mapped[str] = mapped_column(String(16), nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[str] = mapped_column(String(40), nullable=False)
+    prompt_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+    batch: Mapped[BatchRow] = relationship(back_populates="messages", passive_deletes=True)

@@ -3,7 +3,11 @@ from typing import get_args
 from fastapi import APIRouter, File, Form, HTTPException, Query, Response, UploadFile
 from fastapi.responses import FileResponse
 
-from app.config import SESSION_DIR
+from app.config import CV_AUTO_ANALYZE_QUERY
+from app.schemas.batch_schema import (
+    AssetAnalysisList,
+    AssetAnalysisRecord,
+)
 from app.schemas.chat_schema import (
     AssetRole,
     ChatMessage,
@@ -17,13 +21,15 @@ from app.schemas.chat_schema import (
     SessionSummary,
 )
 from app.services import chat
+from app.services.batches import AssetAnalysis
 from app.services.chat import ChatContextError
-from app.services.sessions import SessionState, SessionStore
+from app.services.sessions import SessionState
+from app.services.stores import batch_store, session_store
 from app.services.uploads import validate_image
-from app.services.vision import VisionError, VisionNotConfiguredError
+from app.services.vision import VisionError
 
 router = APIRouter(prefix="/api/sessions", tags=["sessions"])
-store = SessionStore(SESSION_DIR)
+store = session_store
 
 ASSET_ROLES = set(get_args(AssetRole))
 
@@ -44,6 +50,37 @@ def _summary(state: SessionState) -> SessionSummary:
         assets=state.assets,
         messages=state.messages,
     )
+
+
+def _analysis_schema(record: AssetAnalysis) -> AssetAnalysisRecord:
+    return AssetAnalysisRecord(
+        id=record.id,
+        asset_id=record.asset_id,
+        status=record.status,
+        evidence=record.evidence,
+        error=record.error,
+        created_at=record.created_at,
+        updated_at=record.updated_at,
+    )
+
+
+def _queue_analysis(session_id: str, asset_id: str) -> AssetAnalysis:
+    analyses = {item.asset_id: item for item in batch_store.list_asset_analyses(session_id)}
+    current = analyses.get(asset_id)
+    busy = any(
+        job.asset_id == asset_id and job.status in {"queued", "processing"}
+        for job in batch_store.list_jobs(session_id=session_id, limit=200)
+    )
+    if busy and current is not None:
+        return current
+    analysis = batch_store.start_asset_analysis(session_id, asset_id)
+    job = batch_store.create_job(
+        scope="query", stage="analyze", session_id=session_id, asset_id=asset_id
+    )
+    from app.services.queue import queue
+
+    queue.enqueue(job.id)
+    return analysis
 
 
 @router.get("", response_model=SessionListResponse)
@@ -110,11 +147,6 @@ async def post_message(session_id: str, payload: MessageRequest) -> MessageExcha
         raise HTTPException(status_code=400, detail="message: must not be blank.")
     try:
         return await chat.reply(store, state, message, payload.asset_ids)
-    except VisionNotConfiguredError:
-        raise HTTPException(
-            status_code=503,
-            detail="AI provider is not configured. Add GEMINI_API_KEY to backend/.env.",
-        )
     except ChatContextError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except VisionError as exc:
@@ -138,7 +170,7 @@ async def add_image(
         raise HTTPException(status_code=400, detail="replaces: unknown asset for this session.")
 
     data, mime_type = await validate_image(role, file)
-    return store.add_asset(
+    asset = store.add_asset(
         state,
         role=role,
         filename=file.filename or "",
@@ -146,6 +178,9 @@ async def add_image(
         data=data,
         replaces=replaces,
     )
+    if CV_AUTO_ANALYZE_QUERY:
+        _queue_analysis(state.id, asset.id)
+    return asset
 
 
 @router.get("/{session_id}/images/{asset_id}")
@@ -157,16 +192,65 @@ async def get_image(session_id: str, asset_id: str) -> FileResponse:
     return FileResponse(store.asset_path(state, asset), media_type=asset.mime_type)
 
 
+@router.post(
+    "/{session_id}/images/{asset_id}/analyze",
+    response_model=AssetAnalysisRecord,
+    status_code=202,
+)
+async def analyze_image(session_id: str, asset_id: str) -> AssetAnalysisRecord:
+    state = _require(session_id)
+    if store.asset(state, asset_id) is None:
+        raise HTTPException(status_code=404, detail="Image not found in this session.")
+    return _analysis_schema(_queue_analysis(state.id, asset_id))
+
+
+@router.get(
+    "/{session_id}/images/{asset_id}/analysis",
+    response_model=AssetAnalysisRecord,
+)
+async def get_image_analysis(session_id: str, asset_id: str) -> AssetAnalysisRecord:
+    state = _require(session_id)
+    if store.asset(state, asset_id) is None:
+        raise HTTPException(status_code=404, detail="Image not found in this session.")
+    analysis = batch_store.get_asset_analysis(state.id, asset_id)
+    if analysis is None:
+        raise HTTPException(status_code=404, detail="No local analysis for this image yet.")
+    return _analysis_schema(analysis)
+
+
+@router.get("/{session_id}/analyses", response_model=AssetAnalysisList)
+async def list_analyses(session_id: str) -> AssetAnalysisList:
+    state = _require(session_id)
+    return AssetAnalysisList(
+        items=[
+            _analysis_schema(item) for item in batch_store.list_asset_analyses(state.id)
+        ]
+    )
+
+
+@router.delete("/{session_id}/analyses/{asset_id}", status_code=204)
+async def delete_analysis(session_id: str, asset_id: str) -> Response:
+    state = _require(session_id)
+    batch_store.delete_asset_analysis(state.id, asset_id)
+    batch_store.clear_evidence(asset_id=asset_id)
+    return Response(status_code=204)
+
+
 @router.delete("/{session_id}/images/{asset_id}", status_code=204)
 async def delete_image(session_id: str, asset_id: str) -> Response:
     state = _require(session_id)
     if not store.remove_asset(state, asset_id):
         raise HTTPException(status_code=404, detail="Image not found in this session.")
+    batch_store.delete_asset_analysis(state.id, asset_id)
+    batch_store.clear_evidence(asset_id=asset_id)
     return Response(status_code=204)
 
 
 @router.delete("/{session_id}", status_code=204)
 async def delete_session(session_id: str) -> Response:
-    _require(session_id)
+    state = _require(session_id)
+    for asset in state.assets:
+        batch_store.clear_evidence(asset_id=asset.id)
+    batch_store.delete_asset_analyses(session_id)
     store.delete(session_id)
     return Response(status_code=204)

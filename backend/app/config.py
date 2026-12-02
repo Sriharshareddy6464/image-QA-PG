@@ -26,6 +26,7 @@ GEMINI_TIMEOUT_SECONDS = float(os.getenv("GEMINI_TIMEOUT_SECONDS", "120"))
 DATA_DIR = BACKEND_DIR / ".data"
 SESSION_DIR = DATA_DIR / "sessions"
 PROJECT_DIR = DATA_DIR / "projects"
+BATCH_DIR = DATA_DIR / "batches"
 
 _EXPLICIT_DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 DATABASE_URL = _EXPLICIT_DATABASE_URL or (
@@ -40,3 +41,44 @@ CHAT_RECENT_GENERATED = int(os.getenv("CHAT_RECENT_GENERATED", "3"))
 MAX_DOCUMENT_BYTES = int(os.getenv("MAX_DOCUMENT_BYTES", str(25 * 1024 * 1024)))
 DOC_CONTEXT_CHAR_CAP = int(os.getenv("DOC_CONTEXT_CHAR_CAP", "16000"))
 DOC_EXCERPT_CHAR_CAP = int(os.getenv("DOC_EXCERPT_CHAR_CAP", "4000"))
+
+# Local computer vision engine. Heavy models load lazily and degrade to
+# "unavailable" evidence instead of failing the whole pipeline.
+CV_ENABLED = os.getenv("CV_ENABLED", "true").strip().lower() not in {"0", "false", "no"}
+CV_DEVICE = os.getenv("CV_DEVICE", "auto").strip() or "auto"
+CV_WORKER_CONCURRENCY = max(1, int(os.getenv("CV_WORKER_CONCURRENCY", "1")))
+CV_IMAGE_MAX_DIMENSION = max(256, int(os.getenv("CV_IMAGE_MAX_DIMENSION", "2048")))
+CV_BATCH_SIZE = max(1, int(os.getenv("CV_BATCH_SIZE", "1")))
+CV_AUTO_ANALYZE_QUERY = os.getenv("CV_AUTO_ANALYZE_QUERY", "true").strip().lower() not in {
+    "0",
+    "false",
+    "no",
+}
+OCR_ENABLED = os.getenv("OCR_ENABLED", "true").strip().lower() not in {"0", "false", "no"}
+YOLO_ENABLED = os.getenv("YOLO_ENABLED", "true").strip().lower() not in {"0", "false", "no"}
+SEGMENTATION_ENABLED = os.getenv("SEGMENTATION_ENABLED", "false").strip().lower() not in {
+    "0",
+    "false",
+    "no",
+}
+MEDIAPIPE_ENABLED = os.getenv("MEDIAPIPE_ENABLED", "true").strip().lower() not in {
+    "0",
+    "false",
+    "no",
+}
+DEPTH_ESTIMATION_ENABLED = os.getenv("DEPTH_ESTIMATION_ENABLED", "false").strip().lower() in {
+    "1",
+    "true",
+    "yes",
+}
+YOLO_MODEL = os.getenv("YOLO_MODEL", "yolov8n.pt").strip() or "yolov8n.pt"
+YOLO_SEG_MODEL = os.getenv("YOLO_SEG_MODEL", "yolov8n-seg.pt").strip() or "yolov8n-seg.pt"
+OCR_MIN_CONFIDENCE = float(os.getenv("OCR_MIN_CONFIDENCE", "0.5"))
+CV_ANALYSIS_CACHE_TTL_SECONDS = int(os.getenv("CV_ANALYSIS_CACHE_TTL_SECONDS", "86400"))
+
+JOB_QUEUE_KEY = os.getenv("JOB_QUEUE_KEY", "imgqa:jobs")
+JOB_WORKER_ENABLED = os.getenv("JOB_WORKER_ENABLED", "true").strip().lower() not in {
+    "0",
+    "false",
+    "no",
+}

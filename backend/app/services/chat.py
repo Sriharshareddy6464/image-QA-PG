@@ -1,8 +1,11 @@
+import json
+
 from app.config import CHAT_HISTORY_MESSAGES, CHAT_MAX_IMAGES, CHAT_RECENT_GENERATED
 from app.schemas.chat_schema import CHAT_RESPONSE_SCHEMA, ChatAnswer, ImageAsset, MessageExchange
 from app.services import prompt_builder, vision
 from app.services.sessions import SessionState, SessionStore
-from app.services.vision import VisionNotConfiguredError, _generate_json, _inline_image, _parse
+from app.services.stores import batch_store
+from app.services.vision import _generate_json, _inline_image, _parse
 
 LABEL_PREFIX = {"character": "C", "environment": "E", "mastershot": "M", "generated": "G"}
 ROLE_CAPTION = {
@@ -98,16 +101,126 @@ The images follow this text, each preceded by its label. Answer the
 user's message using only this session's context."""
 
 
+def _analyses(state: SessionState) -> dict:
+    return {item.asset_id: item for item in batch_store.list_asset_analyses(state.id)}
+
+
+def _evidence_block(state: SessionState) -> str | None:
+    entries: list[dict] = []
+    for analysis in batch_store.list_asset_analyses(state.id):
+        if analysis.status != "ready" or not analysis.evidence:
+            continue
+        evidence = analysis.evidence
+        entry: dict = {"asset_id": analysis.asset_id}
+        quality = evidence.get("quality") or {}
+        if quality:
+            entry["quality"] = {
+                "usable": quality.get("usable"),
+                "flags": quality.get("flags"),
+                "sharpness": quality.get("sharpness"),
+                "brightness": quality.get("brightness"),
+            }
+        colors = (evidence.get("colors") or {}).get("dominant") or []
+        if colors:
+            entry["dominant_colors"] = [item.get("hex") for item in colors[:4]]
+        detection_data = evidence.get("detections") or {}
+        if detection_data.get("status") == "ok" and detection_data.get("counts"):
+            entry["object_counts"] = detection_data["counts"]
+        ocr_text = (evidence.get("ocr") or {}).get("text")
+        if ocr_text:
+            entry["ocr_text"] = ocr_text[:400]
+        landmarks = evidence.get("landmarks") or {}
+        if landmarks.get("faces") is not None:
+            entry["faces"] = landmarks.get("faces")
+        spatial = evidence.get("spatial") or {}
+        if spatial.get("overlaps"):
+            entry["spatial_overlaps"] = spatial["overlaps"][:6]
+        entries.append(entry)
+    if not entries:
+        return None
+    return (
+        "LOCAL COMPUTER-VISION EVIDENCE (measured on-device; observations only, "
+        "not semantic identity or prompt-compliance verdicts):\n"
+        + json.dumps(entries, ensure_ascii=False)
+    )
+
+
+def _local_reply(state: SessionState, chosen: list[ImageAsset], labels: dict[str, str]) -> str:
+    analyses = _analyses(state)
+    if not chosen:
+        chosen = list(state.assets)
+    lines = [
+        "Local visual analysis (computed on this server; no AI key used).",
+    ]
+    analysed = 0
+    for asset in chosen:
+        label = labels.get(asset.id, asset.filename)
+        analysis = analyses.get(asset.id)
+        if analysis is None:
+            lines.append(f"- [{label}] {asset.filename}: not analysed yet.")
+            continue
+        if analysis.status != "ready" or not analysis.evidence:
+            detail = analysis.error or analysis.status
+            lines.append(f"- [{label}] {asset.filename}: analysis {detail}.")
+            continue
+        analysed += 1
+        evidence = analysis.evidence
+        quality = evidence.get("quality") or {}
+        colors = (evidence.get("colors") or {}).get("dominant") or []
+        counts = (evidence.get("detections") or {}).get("counts") or {}
+        detection_ok = (evidence.get("detections") or {}).get("status") == "ok"
+        ocr_text = (evidence.get("ocr") or {}).get("text") or ""
+        landmarks = evidence.get("landmarks") or {}
+        facts = []
+        if quality:
+            facts.append(
+                f"usable={quality.get('usable')} flags={', '.join(quality.get('flags') or []) or 'none'}"
+            )
+        if colors:
+            facts.append("palette " + ", ".join(str(item.get("hex")) for item in colors[:4]))
+        if counts and detection_ok:
+            facts.append(
+                "objects " + ", ".join(f"{key} {value}" for key, value in sorted(counts.items()))
+            )
+        if ocr_text:
+            facts.append(f"text “{ocr_text[:160]}”")
+        if landmarks.get("status") == "ok":
+            facts.append(f"faces {landmarks.get('faces', 0)}")
+        lines.append(f"- [{label}] {asset.filename}: " + "; ".join(facts))
+    if analysed == 0:
+        lines.append(
+            "Run Analyze on an image to compute quality, colours, detected object classes, "
+            "OCR text and landmark geometry."
+        )
+    lines.append(
+        "Limits: these measurements cannot establish character identity, environment "
+        "matching or semantic prompt compliance. Configure GEMINI_API_KEY for that "
+        "comparison; structured batch prompts still work without any key."
+    )
+    return "\n".join(lines)
+
+
 async def reply(
     store: SessionStore, state: SessionState, message: str, asset_ids: list[str]
 ) -> MessageExchange:
+    labels = labels_for(state)
     if not vision.is_configured():
-        raise VisionNotConfiguredError
+        chosen = [asset for asset in state.assets if asset.id in set(asset_ids)] or list(
+            state.assets
+        )
+        text = _local_reply(state, chosen, labels)
+        user_message = store.append_message(
+            state, role="user", text=message, asset_ids=[a.id for a in chosen]
+        )
+        assistant_message = store.append_message(state, role="assistant", text=text)
+        return MessageExchange(user_message=user_message, assistant_message=assistant_message)
 
     chosen, attached = _resolve(store, state, asset_ids)
-    labels = labels_for(state)
 
     parts: list[dict] = [{"text": _context_block(state, chosen, labels)}]
+    evidence = _evidence_block(state)
+    if evidence:
+        parts.append({"text": evidence})
     for asset in chosen:
         parts.append(
             {"text": f"IMAGE [{labels[asset.id]}] — {ROLE_CAPTION[asset.role]}: {asset.filename}"}

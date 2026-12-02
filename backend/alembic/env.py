@@ -9,9 +9,11 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from app import models  # noqa: F401  (registers tables on Base.metadata)
+from app.config import DATABASE_URL
 from app.services.database import Base
 
 config = context.config
+config.set_main_option("sqlalchemy.url", DATABASE_URL.replace("%", "%%"))
 target_metadata = Base.metadata
 
 
