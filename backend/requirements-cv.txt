@@ -1,0 +1,14 @@
+# Optional local computer-vision extras for richer evidence.
+#
+# The base image ships OpenCV only. Install these into the backend
+# environment when you want object detection, face landmarks and OCR:
+#
+#     pip install -r requirements-cv.txt
+#
+# Every module degrades to "unavailable" evidence when its package is
+# missing, so the API keeps working without this file. MediaPipe may
+# pull a NumPy 1.x build; keep that in mind when pinning NumPy.
+
+ultralytics>=8.3,<8.4
+mediapipe>=0.10.14,<0.11
+pytesseract>=0.3.10,<0.4

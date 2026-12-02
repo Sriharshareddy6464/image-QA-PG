@@ -6,32 +6,40 @@ The app opens on a **Production Workflow** launchpad. From there, open the
 **Production Dashboard** to revisit any saved work, or go straight to a Studio:
 create a **Query Session** (image references, generated frames, visual QA) or a
 **Project Session** (screenplay, structured scene scripts, knowledge files, shot
-division and prompt workbooks), then keep asking about character consistency,
-environment continuity, composition, deviations and prompt fixes. Session context
-is kept, so follow-up questions never need a re-upload, and PostgreSQL keeps every
-session, message, report and document record across restarts.
+division and prompt workbooks) — or a **Batch Session** (scripts, descriptions,
+references and shot workbooks that resolve into deterministic prompts). Session
+context is kept, so follow-up questions never need a re-upload, and PostgreSQL
+keeps every session, message, report and document record across restarts.
 
 **MVP boundary:** IMG QA evaluates, explains and corrects prompts. It never generates or
 edits images.
 
 ## Status
 
-**MVP 3 — containerised and live-verified** against the Gemini API.
+**v0.7 — containerised and live-verified** against the Gemini API and local CV.
 
-- Two session types, chosen explicitly when creating a session:
-  - **Query Session** (green): image references, generated frames, QA chat and reports
+- Three session types, chosen explicitly when creating a session:
+  - **Query Session** (green): image references, generated frames, QA chat, reports and
+    local CV evidence per asset
+  - **Batch Session** (yellow): six production upload categories, scene resolution,
+    production intelligence and deterministic six-section prompts
   - **Project Session** (red): six production-document categories, document-aware chat
 - Dashboard v2 at `/dashboard`: one library of both types with type filters, search,
-  sort, green/red card accents, and type-specific destinations
+  sort, green/yellow/red card accents, and type-specific destinations
   - `/dashboard/query/:sessionId` — read-only session review
+  - `/dashboard/batch/:batchId` — read-only batch review
   - `/dashboard/project/:projectId` — read-only project review
 - Project Studio at `/projects/:projectId`: upload/replace/remove each document category,
   parsed on upload, with status (`ready` / `failed` / `unsupported`), chat with labelled
   document context, and conflict-transparent answers
+- Batch Studio at `/batches/:batchId`: per-category uploads, job queue with retry, scene
+  detail, prompt generation/copy/download and batch conversation
 - Conversation Studio at `/studio/:sessionId` for query sessions; `/studio` resumes the
   last one. Session ids stay in the URL; `localStorage` only remembers the last opened one
+- Local computer vision on query frames (OpenCV quality/palette, optional YOLO, OCR,
+  MediaPipe faces) and a keyless reply path built from those measurements
 - Durable persistence in **PostgreSQL + pgvector** (SQLAlchemy 2.0 + Alembic), uploaded
-  files on disk, health-checked **Redis** provisioned for future caching
+  files on disk, **Redis** job queue with a thread-pool fallback
 - One-command stack: `docker compose up --build`
 
 ## Run with Docker Compose
@@ -183,6 +191,18 @@ Compose reads the root `.env`; the backend also reads `backend/.env`.
 | `MAX_DOCUMENT_BYTES`     | `25 MB`                              | Upload limit for production documents |
 | `DOC_CONTEXT_CHAR_CAP`   | `16000`                              | Document context budget per turn     |
 | `DOC_EXCERPT_CHAR_CAP`   | `4000`                               | Per-document excerpt cap             |
+| `CV_ENABLED`             | `true`                               | Master switch for local CV evidence  |
+| `CV_DEVICE`              | `auto`                               | `cpu`, `cuda` or `auto` for YOLO     |
+| `CV_AUTO_ANALYZE_QUERY`  | `true`                               | Analyze query uploads on arrival     |
+| `CV_IMAGE_MAX_DIMENSION` | `2048`                               | Downscale before CV measurements     |
+| `YOLO_ENABLED`           | `true`                               | Object detection when installed      |
+| `YOLO_MODEL`             | `yolov8n.pt`                         | YOLO weights (downloaded on first use) |
+| `OCR_ENABLED`            | `true`                               | Text extraction when installed       |
+| `MEDIAPIPE_ENABLED`      | `true`                               | Face landmarks when installed        |
+| `SEGMENTATION_ENABLED`   | `false`                              | Person segmentation when installed   |
+| `DEPTH_ESTIMATION_ENABLED` | `false`                            | Optional depth evidence              |
+| `JOB_QUEUE_KEY`          | `imgqa:jobs`                         | Redis list used by the worker        |
+| `JOB_WORKER_ENABLED`     | `true`                               | Run the in-process job worker        |
 
 API keys stay in backend environment variables only; they are never sent to the frontend
 or written to logs. Never prefix a server secret with `VITE_`.
@@ -202,11 +222,17 @@ or written to logs. Never prefix a server secret with `VITE_`.
 | `POST /api/sessions/{id}/messages`        | Send `{message, asset_ids}` → exchange     |
 | `POST /api/sessions/{id}/images`          | Upload `role`, `file`, optional `replaces` |
 | `GET /api/sessions/{id}/images/{asset}`   | Serve a stored image                       |
+| `POST /api/sessions/{id}/images/{asset}/analyze` | Queue a local CV re-analysis (202)  |
+| `GET /api/sessions/{id}/images/{asset}/analysis` | Latest analysis for one asset      |
+| `GET /api/sessions/{id}/analyses`         | Latest analysis per asset                  |
+| `DELETE /api/sessions/{id}/analyses/{asset}` | Remove one stored analysis              |
 | `DELETE /api/sessions/{id}/images/{asset}` | Remove one image                           |
 | `DELETE /api/sessions/{id}`               | Delete the session, metadata and its files |
 
 Image roles are `character`, `environment`, `mastershot` and `generated`. Uploads accept
-JPEG/PNG/WebP up to 10 MB.
+JPEG/PNG/WebP up to 10 MB. With `CV_AUTO_ANALYZE_QUERY=true`, uploads queue a local
+analysis automatically; without an API key the chat answers from those measurements and
+states its limits instead of calling a model.
 
 ### Projects
 
@@ -229,6 +255,48 @@ Categories: `screenplay`, `structured_scene_script`, `knowledge_file`, `shot_div
 `.xlsx`/`.csv`). Parsing uses pypdf, python-docx, openpyxl, csv and json; `.xls` is
 rejected with a clear error asking for `.xlsx`.
 
+### Batch sessions
+
+| Endpoint                                              | Purpose                                   |
+| ----------------------------------------------------- | ----------------------------------------- |
+| `POST /api/batches`                                   | Create a batch session (201)              |
+| `GET /api/batches?limit&offset`                       | Paginated batch summaries                 |
+| `GET /api/batches/{id}`                               | Batch with assets and messages            |
+| `DELETE /api/batches/{id}`                            | Delete the batch and its stored files     |
+| `POST /api/batches/{id}/assets`                       | Upload `category`, `kind`, `file`, optional `replaces`, `active` |
+| `GET /api/batches/{id}/assets`                        | List assets with processing status        |
+| `GET /api/batches/{id}/assets/{asset}`                | Download one upload                       |
+| `DELETE /api/batches/{id}/assets/{asset}`             | Remove one asset                          |
+| `POST /api/batches/{id}/assets/{asset}/activate`      | Make a version active                     |
+| `POST /api/batches/{id}/process`                      | Queue parsing for uploaded assets         |
+| `GET /api/batches/{id}/processing`                    | Job list with status and results          |
+| `GET /api/batches/{id}/processing/{job}`              | One job                                   |
+| `POST /api/batches/{id}/processing/{job}/retry`       | Re-queue a failed job                     |
+| `GET /api/batches/{id}/scenes`                        | Resolved scenes                           |
+| `GET /api/batches/{id}/scenes/{sceneRef}`             | Scene detail with characters, environment, shots, warnings |
+| `GET /api/batches/{id}/intelligence`                  | Characters, environments, references, conflicts |
+| `POST /api/batches/{id}/scenes/{sceneRef}/prompts`    | Generate and store a six-section prompt   |
+| `GET /api/batches/{id}/prompts`                       | Prompt history                            |
+| `GET /api/batches/{id}/messages` / `POST`             | Batch conversation; prompt requests are stored |
+
+Upload categories and kinds:
+
+- `scripts` — `screenplay_script` (`.pdf`, `.docx`, `.txt`, `.md`), `structured_script`
+  (`.json`, `.xlsx`, `.csv`)
+- `descriptions` — `character_description`, `environment_description`,
+  `supporting_knowledge` (`.pdf`, `.docx`, `.txt`, `.md`, `.json`)
+- `references` — `character_reference`, `environment_reference` (`.jpg`, `.jpeg`, `.png`,
+  `.webp`); filenames are matched to known entity names
+- `mastershot_excel` — `mastershot_excel` (`.xlsx`, `.csv`)
+- `mastershot_images` — `mastershot_image` (images)
+- `production_shots_excel` — `production_shots_excel` (`.xlsx`, `.csv`)
+
+Structured descriptions use heading blocks (`NAME:` or `## NAME`) with fields such as
+`appearance`, `costume`, `layout`, `lighting` and `atmosphere`; unknown formats yield no
+invented entities. Prompts always contain `01. INSTRUCTION`, `02. RULES & REGULATIONS`,
+`03. REFERENCE LIST`, `04. PROMPT 1`, `05. PROMPT N` and `06. NEGATIVE PROMPT`, and
+structured processing never needs an API key.
+
 ### Health
 
 `GET /api/health` →
@@ -237,14 +305,35 @@ rejected with a clear error asking for `.xlsx`.
 {
   "status": "ok",
   "ai_configured": true,
+  "text_model": {
+    "provider": "gemini-text",
+    "configured": true,
+    "required_for_structured_operations": false
+  },
   "database_ok": true,
   "redis_configured": true,
-  "redis_ok": true
+  "redis_ok": true,
+  "job_queue": { "mode": "redis", "depth": 0 },
+  "computer_vision": {
+    "enabled": true,
+    "device": "auto",
+    "modules": {
+      "opencv": "ready",
+      "yolo": "unavailable",
+      "segmentation": "disabled",
+      "ocr": "unavailable",
+      "mediapipe": "unavailable",
+      "depth": "disabled"
+    }
+  }
 }
 ```
 
 `status` is `degraded` when a `SELECT 1` against the database fails. `ai_configured`
-reports configuration only, not live provider reachability.
+reports configuration only, not live provider reachability. `job_queue.mode` is `redis`
+when a ping succeeds and `local` otherwise (thread-pool fallback). CV modules report
+`ready`, `unavailable` (package missing), `disabled` or `failed`; the base image ships
+OpenCV, while YOLO/OCR/MediaPipe need `requirements-cv.txt`.
 
 ### Legacy one-shot QA
 
@@ -276,16 +365,20 @@ untouched.
   a local store (18 checks).
 - `backend/scripts/check_persistence.py` — SQLite round-trip without a model call (local
   dev only).
+- `backend/scripts/check_batch.py` — live batch check: uploads all six categories, runs
+  the queue, resolves scenes and verifies a six-section prompt (17 checks).
+- `backend/scripts/check_cv.py` — live local-CV check with a synthetic frame: analysis,
+  manual re-run and, when no key is configured, the keyless chat reply (12 checks).
 - `backend/scripts/smoke_conversation.py` — real API calls; needs a running backend, a
   valid key and sample images named `character.*`, `environment.*`, `mastershot.*`,
   `generated.*`.
 - Container verification (Dec 2026): all four services healthy; `/api/health` reports
-  database and Redis OK; pgvector extension present; SQLite migration copied 5 sessions,
-  4 assets, 2 messages (1 report, 1 corrected prompt), 1 project, 2 project files and 4
-  project messages; image and project-file downloads returned 200 through Nginx; a real
-  Gemini project-chat call answered from an uploaded screenplay; cascade deletes removed
-  child rows and files; the stack survived `docker compose down` + `up` with all data and
-  files intact; `npm run build` passes.
+  the text provider, Redis queue and CV modules; `check_batch.py` and `check_cv.py` pass
+  against the Compose stack; `check_cv.py` also passes against a keyless local instance
+  (SQLite, thread-pool queue); the dashboard shows green query, yellow batch and red
+  project cards; prompt generation was exercised through the Batch Studio UI; earlier
+  runs migrated legacy SQLite data and survived `docker compose down` + `up`;
+  `npm run build` passes.
 
 ## Analysis pipeline
 
@@ -294,8 +387,17 @@ untouched.
 2. **Stage B — evaluation:** generated image + requirements → per-requirement checks,
    correction strategy and corrected prompt, constrained by a Gemini `responseSchema`.
 3. **Query conversation:** one request per turn carrying labeled images and recent history.
-4. **Project chat:** one request per turn carrying labeled document excerpts within a
+4. **Local CV (query):** OpenCV measures sharpness, exposure, contrast, edge density,
+   orientation and a k-means palette; optional YOLO detections, OCR and MediaPipe faces
+   add evidence. Results are stored per asset and re-runnable. Without an API key the
+   reply is composed locally from these facts and names its limits.
+5. **Project chat:** one request per turn carrying labeled document excerpts within a
    character budget, with explicit truncation disclosure and untrusted-content rules.
+6. **Batch pipeline:** hybrid document parsing (screenplay, structured scripts, shot
+   tables, description headings) merges scene sources and records conflicts; production
+   intelligence links characters, environments, shots and filename-matched references;
+   the deterministic prompt engine emits the six-section prompt with PASS / WARNING /
+   NEEDS_REVIEW / BLOCKED status. Structured operations need no model provider.
 
 Instructions live in `backend/app/prompts/`.
 
@@ -309,21 +411,28 @@ img-qa/
 │   ├── Dockerfile          multi-stage node build -> nginx
 │   ├── nginx.conf          /api/ proxy + SPA fallback
 │   └── src/
-│       ├── components/     SiteHeader, NewSessionControl, ChatComposer, QAReport, ...
-│       ├── data/           workflow.js, projectFiles.js (six categories)
+│       ├── components/     SiteHeader, NewSessionControl, ChatComposer, QAReport,
+│       │                   AnalysisPanel, AssetTile, ...
+│       ├── data/           workflow.js, projectFiles.js, batchFiles.js
 │       ├── pages/          Workflow, Dashboard, SessionDetail, ProjectDetail,
-│       │                   ChatStudio, ProjectStudio
-│       ├── services/       sessionApi.js, projectApi.js, qaApi.js
-│       └── router.js       path matcher for /, /dashboard/*, /studio/*, /projects/*
+│       │                   BatchDetail, ChatStudio, ProjectStudio, BatchStudio
+│       ├── services/       sessionApi.js, projectApi.js, batchApi.js, qaApi.js
+│       └── router.js       path matcher for /, /dashboard/*, /studio/*, /projects/*,
+│                           /batches/*
 └── backend/                FastAPI
-    ├── Dockerfile          non-root Python image, startup migrations
+    ├── Dockerfile          non-root Python image, startup migrations, CV system libs
+    ├── requirements-cv.txt optional YOLO / MediaPipe / OCR extras
     ├── alembic/            versioned schema migrations
-    ├── scripts/            migration, project checks, smoke tests
+    ├── scripts/            migration, project/batch/CV checks, smoke tests
     └── app/
-        ├── routes/         qa.py, sessions.py, projects.py
-        ├── schemas/        qa_schema.py, chat_schema.py, project_schema.py
+        ├── routes/         qa.py, sessions.py, projects.py, batches.py
+        ├── schemas/        qa_schema.py, chat_schema.py, project_schema.py,
+        │                   batch_schema.py
         ├── services/       database.py, sessions.py, projects.py, documents.py,
-        │                   project_chat.py, chat.py, vision.py, cache.py
+        │                   project_chat.py, chat.py, vision.py, cache.py,
+        │                   batches.py, batch_processing.py, batch_chat.py,
+        │                   document_intelligence.py, queue.py, cv/,
+        │                   prompt_engine/
         └── prompts/        qa_instructions.txt, chat_instructions.txt,
                             project_chat_instructions.txt
 ```
