@@ -368,7 +368,7 @@ untouched.
 - `backend/scripts/check_batch.py` — live batch check: uploads all six categories, runs
   the queue, resolves scenes and verifies a six-section prompt (17 checks).
 - `backend/scripts/check_cv.py` — live local-CV check with a synthetic frame: analysis,
-  manual re-run and, when no key is configured, the keyless chat reply (12 checks).
+  manual re-run and, when no key is configured, the keyless chat reply (13 checks).
 - `backend/scripts/smoke_conversation.py` — real API calls; needs a running backend, a
   valid key and sample images named `character.*`, `environment.*`, `mastershot.*`,
   `generated.*`.
