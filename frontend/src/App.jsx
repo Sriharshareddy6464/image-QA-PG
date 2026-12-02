@@ -1,3 +1,5 @@
+import BatchDetail from "./pages/BatchDetail";
+import BatchStudio from "./pages/BatchStudio";
 import ChatStudio from "./pages/ChatStudio";
 import Dashboard from "./pages/Dashboard";
 import ProjectDetail from "./pages/ProjectDetail";
@@ -42,6 +44,10 @@ export default function App() {
       return <SessionDetail key={route.params.sessionId} sessionId={route.params.sessionId} />;
     case "project":
       return <ProjectDetail key={route.params.projectId} projectId={route.params.projectId} />;
+    case "batch":
+      return <BatchDetail key={route.params.batchId} batchId={route.params.batchId} />;
+    case "batchStudio":
+      return <BatchStudio key={route.params.batchId} batchId={route.params.batchId} />;
     case "studio":
       return <ChatStudio key={route.params.sessionId ?? "auto"} sessionId={route.params.sessionId ?? null} />;
     case "projectStudio":

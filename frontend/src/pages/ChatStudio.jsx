@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import AnalysisPanel from "../components/AnalysisPanel";
 import ChatComposer from "../components/ChatComposer";
 import ChatMessageBubble from "../components/ChatMessageBubble";
 import ContextPanel from "../components/ContextPanel";
@@ -163,6 +164,8 @@ export default function ChatStudio({ sessionId = null }) {
 
   const promptReady = Boolean(session?.original_prompt?.trim());
   const interactionLocked = booting || busy || Boolean(uploadingRole) || savingPrompt;
+  const requiresPrompt = api.aiConfigured !== false;
+  const promptMissing = requiresPrompt && !promptReady && !promptDraft.trim();
 
   function validateFile(file) {
     if (!ACCEPTED_TYPES.includes(file.type)) {
@@ -236,7 +239,7 @@ export default function ChatStudio({ sessionId = null }) {
   async function handleSend(override) {
     const text = (override ?? draft).trim();
     if (!session || !text || busy) return;
-    if (!promptReady && !promptDirty) {
+    if (requiresPrompt && !promptReady && !promptDirty) {
       setError("Add and save the original generation prompt in the context panel first.");
       return;
     }
@@ -271,7 +274,7 @@ export default function ChatStudio({ sessionId = null }) {
         ? "API offline"
         : api.aiConfigured
           ? "API online"
-          : "API online · key missing";
+          : "API online · local CV mode";
   const apiDot =
     api.online === null
       ? "bg-muted/40"
@@ -358,6 +361,11 @@ export default function ChatStudio({ sessionId = null }) {
               onUpload={handleUpload}
               onRemove={handleRemove}
             />
+            <AnalysisPanel
+              sessionId={session.session_id}
+              assets={session.assets}
+              disabled={busy || Boolean(uploadingRole)}
+            />
           </aside>
 
           <section className="flex min-h-[70vh] flex-col">
@@ -368,7 +376,7 @@ export default function ChatStudio({ sessionId = null }) {
                 </h1>
                 <p className="mt-2 text-[12px] leading-relaxed text-muted">
                   Ask about character consistency, environment continuity, framing and
-                  deviations. References stay loaded for follow-ups.
+                  deviations. Local CV measurements stay loaded for follow-ups.
                 </p>
               </div>
               <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-muted/60">
@@ -390,7 +398,7 @@ export default function ChatStudio({ sessionId = null }) {
                       <button
                         key={action}
                         type="button"
-                        disabled={!promptReady && !promptDraft.trim()}
+                        disabled={promptMissing}
                         onClick={() => setDraft(action)}
                         className="rounded-full border border-line px-3 py-1.5 text-[11.5px] text-muted transition hover:border-amber/50 hover:text-ivory disabled:cursor-not-allowed disabled:opacity-50"
                       >
@@ -400,7 +408,9 @@ export default function ChatStudio({ sessionId = null }) {
                   </div>
                   {!promptReady ? (
                     <p className="mt-3 font-mono text-[9px] uppercase tracking-[0.14em] text-amber/80">
-                      Add and save the original prompt to unlock questions
+                      {requiresPrompt
+                        ? "Add and save the original prompt to unlock questions"
+                        : "No API key — answers use local visual measurements"}
                     </p>
                   ) : null}
                 </div>
@@ -437,8 +447,8 @@ export default function ChatStudio({ sessionId = null }) {
                 }
                 attachments={pending.map((id) => assetsById.get(id)).filter(Boolean)}
                 busy={busy}
-                disabled={interactionLocked || (!promptReady && !promptDraft.trim())}
-                needsPrompt={!promptReady && !promptDraft.trim()}
+                disabled={interactionLocked || promptMissing}
+                needsPrompt={promptMissing}
                 attaching={uploadingRole === "generated"}
               />
             </div>
@@ -449,7 +459,7 @@ export default function ChatStudio({ sessionId = null }) {
       <footer className="border-t border-line/70">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-6 py-5 font-mono text-[9px] uppercase tracking-[0.16em] text-muted/60">
           <span>IMG QA · Conversational production supervisor</span>
-          <span>Gemini multimodal · v0.4</span>
+          <span>Local CV + Gemini · v0.7</span>
         </div>
       </footer>
     </div>

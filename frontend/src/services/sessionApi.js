@@ -66,6 +66,20 @@ export async function removeImage(sessionId, assetId) {
   return request(`/api/sessions/${sessionId}/images/${assetId}`, { method: "DELETE" });
 }
 
+export async function analyzeImage(sessionId, assetId) {
+  return request(`/api/sessions/${sessionId}/images/${assetId}/analyze`, {
+    method: "POST",
+  });
+}
+
+export async function getAnalysis(sessionId, assetId) {
+  return request(`/api/sessions/${sessionId}/images/${assetId}/analysis`);
+}
+
+export async function listAnalyses(sessionId) {
+  return request(`/api/sessions/${sessionId}/analyses`);
+}
+
 export async function sendMessage(sessionId, message, assetIds = []) {
   return request(`/api/sessions/${sessionId}/messages`, {
     method: "POST",

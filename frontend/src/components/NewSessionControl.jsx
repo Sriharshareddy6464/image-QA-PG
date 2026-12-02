@@ -1,7 +1,13 @@
 import { useState } from "react";
 import { createSession, SESSION_STORAGE_KEY } from "../services/sessionApi";
 import { createProject } from "../services/projectApi";
-import { navigate, projectStudioRoute, studioSessionRoute } from "../router";
+import { createBatch } from "../services/batchApi";
+import {
+  batchStudioRoute,
+  navigate,
+  projectStudioRoute,
+  studioSessionRoute,
+} from "../router";
 
 const OPTIONS = [
   {
@@ -10,6 +16,13 @@ const OPTIONS = [
     description: "Image references, generated frames and visual QA.",
     accent: "border-sage/50 text-sage hover:bg-sage/10",
     dot: "bg-sage",
+  },
+  {
+    type: "batch",
+    title: "Batch Session",
+    description: "Scripts, references and workbooks to deterministic prompts.",
+    accent: "border-amber/60 text-amber hover:bg-amber/10",
+    dot: "bg-amber",
   },
   {
     type: "project",
@@ -38,6 +51,9 @@ export default function NewSessionControl({
         const session = await createSession();
         window.localStorage.setItem(SESSION_STORAGE_KEY, session.session_id);
         navigate(studioSessionRoute(session.session_id));
+      } else if (type === "batch") {
+        const batch = await createBatch();
+        navigate(batchStudioRoute(batch.batch_id));
       } else {
         const project = await createProject();
         navigate(projectStudioRoute(project.project_id));

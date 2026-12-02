@@ -18,6 +18,14 @@ export function dashboardProjectRoute(projectId) {
   return `${ROUTES.dashboard}/project/${encodeURIComponent(projectId)}`;
 }
 
+export function dashboardBatchRoute(batchId) {
+  return `${ROUTES.dashboard}/batch/${encodeURIComponent(batchId)}`;
+}
+
+export function batchStudioRoute(batchId) {
+  return `/batches/${encodeURIComponent(batchId)}`;
+}
+
 export function studioSessionRoute(sessionId) {
   return `${ROUTES.studio}/${encodeURIComponent(sessionId)}`;
 }
@@ -41,6 +49,16 @@ export function matchRoute(path) {
   const project = clean.match(/^\/dashboard\/project\/([^/]+)$/);
   if (project) {
     return { name: "project", params: { projectId: decodeURIComponent(project[1]) } };
+  }
+
+  const batch = clean.match(/^\/dashboard\/batch\/([^/]+)$/);
+  if (batch) {
+    return { name: "batch", params: { batchId: decodeURIComponent(batch[1]) } };
+  }
+
+  const batchStudio = clean.match(/^\/batches\/([^/]+)$/);
+  if (batchStudio) {
+    return { name: "batchStudio", params: { batchId: decodeURIComponent(batchStudio[1]) } };
   }
 
   const detail = clean.match(/^\/dashboard\/([^/]+)$/);

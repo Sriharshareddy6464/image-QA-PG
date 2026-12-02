@@ -3,7 +3,14 @@ import NewSessionControl from "../components/NewSessionControl";
 import SiteHeader from "../components/SiteHeader";
 import { listSessions } from "../services/sessionApi";
 import { listProjects } from "../services/projectApi";
-import { dashboardProjectRoute, dashboardQueryRoute, navigate } from "../router";
+import { listBatches } from "../services/batchApi";
+import {
+  batchStudioRoute,
+  dashboardBatchRoute,
+  dashboardProjectRoute,
+  dashboardQueryRoute,
+  navigate,
+} from "../router";
 
 const SORT_OPTIONS = [
   { value: "updated", label: "Last updated" },
@@ -14,8 +21,36 @@ const SORT_OPTIONS = [
 const TYPE_FILTERS = [
   { value: "all", label: "All" },
   { value: "query", label: "Query" },
+  { value: "batch", label: "Batch" },
   { value: "project", label: "Project" },
 ];
+
+const TYPE_META = {
+  query: {
+    label: "Query Session",
+    badge: "border-sage/40 text-sage",
+    dot: "bg-sage",
+    accent: "border-l-sage hover:border-sage/60",
+    action: "border-line text-muted hover:border-sage/50 hover:text-sage",
+    cta: "Continue in Studio",
+  },
+  batch: {
+    label: "Batch Session",
+    badge: "border-amber/50 text-amber",
+    dot: "bg-amber",
+    accent: "border-l-amber hover:border-amber/60",
+    action: "border-line text-muted hover:border-amber/50 hover:text-amber",
+    cta: "Open Batch Studio",
+  },
+  project: {
+    label: "Project Session",
+    badge: "border-ember/40 text-ember",
+    dot: "bg-ember",
+    accent: "border-l-ember hover:border-ember/60",
+    action: "border-line text-muted hover:border-ember/50 hover:text-ember",
+    cta: "Open Project Studio",
+  },
+};
 
 function formatMoment(iso) {
   const date = new Date(iso);
@@ -55,43 +90,57 @@ function Count({ label, value }) {
 }
 
 function TypeBadge({ kind }) {
-  const query = kind === "query";
+  const meta = TYPE_META[kind] ?? TYPE_META.query;
   return (
     <span
       className={[
         "inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-mono text-[8.5px] uppercase tracking-[0.14em]",
-        query ? "border-sage/40 text-sage" : "border-ember/40 text-ember",
+        meta.badge,
       ].join(" ")}
     >
-      <span className={["h-1.5 w-1.5 rounded-full", query ? "bg-sage" : "bg-ember"].join(" ")} />
-      {query ? "Query Session" : "Project Session"}
+      <span className={["h-1.5 w-1.5 rounded-full", meta.dot].join(" ")} />
+      {meta.label}
     </span>
   );
 }
 
 function WorkItemCard({ item }) {
+  const meta = TYPE_META[item.kind] ?? TYPE_META.query;
   const isQuery = item.kind === "query";
-  const href = isQuery ? dashboardQueryRoute(item.id) : dashboardProjectRoute(item.id);
+  const isBatch = item.kind === "batch";
+  const href = isQuery
+    ? dashboardQueryRoute(item.id)
+    : isBatch
+      ? dashboardBatchRoute(item.id)
+      : dashboardProjectRoute(item.id);
   const openHref = isQuery
     ? `/studio/${encodeURIComponent(item.id)}`
-    : `/projects/${encodeURIComponent(item.id)}`;
+    : isBatch
+      ? batchStudioRoute(item.id)
+      : `/projects/${encodeURIComponent(item.id)}`;
   const stats = isQuery
     ? [
         ["Assets", item.assetCount],
         ["Messages", item.messageCount],
         ["Reports", item.reportCount],
       ]
-    : [
-        ["Files", item.fileCount],
-        ["Messages", item.messageCount],
-        ["Ready", item.readyCount],
-      ];
+    : isBatch
+      ? [
+          ["Assets", item.assetCount],
+          ["Scenes", item.sceneCount],
+          ["Prompts", item.promptCount],
+        ]
+      : [
+          ["Files", item.fileCount],
+          ["Messages", item.messageCount],
+          ["Ready", item.readyCount],
+        ];
 
   return (
     <article
       className={[
         "group relative flex flex-col gap-4 rounded-xl border border-line border-l-2 bg-panel p-5 transition hover:bg-raised/40",
-        isQuery ? "border-l-sage hover:border-sage/60" : "border-l-ember hover:border-ember/60",
+        meta.accent,
       ].join(" ")}
     >
       <div className="flex items-start justify-between gap-3">
@@ -110,7 +159,11 @@ function WorkItemCard({ item }) {
       </div>
 
       <p className="line-clamp-2 min-h-[32px] text-[12px] leading-relaxed text-muted">
-        {item.latest ? `“${item.latest}”` : "No conversation yet."}
+        {item.latest
+          ? `“${item.latest}”`
+          : isBatch
+            ? `${item.sceneCount ?? 0} scenes resolved · status ${item.status ?? "draft"}`
+            : "No conversation yet."}
       </p>
 
       <dl className="grid grid-cols-3 gap-2">
@@ -128,18 +181,16 @@ function WorkItemCard({ item }) {
           onClick={() => navigate(openHref)}
           className={[
             "relative z-10 rounded-lg border px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.16em] transition",
-            isQuery
-              ? "border-line text-muted hover:border-sage/50 hover:text-sage"
-              : "border-line text-muted hover:border-ember/50 hover:text-ember",
+            meta.action,
           ].join(" ")}
         >
-          {isQuery ? "Continue in Studio" : "Open Project Studio"}
+          {meta.cta}
         </button>
       </div>
 
       <a
         href={href}
-        aria-label={`Open ${isQuery ? "query session" : "project"} details: ${item.title}`}
+        aria-label={`Open ${meta.label.toLowerCase()} details: ${item.title}`}
         onClick={(event) => {
           event.preventDefault();
           navigate(href);
@@ -177,8 +228,9 @@ export default function Dashboard() {
     setStatus("loading");
     setLoadError("");
     try {
-      const [sessions, projects] = await Promise.all([
+      const [sessions, batches, projects] = await Promise.all([
         listSessions({ limit: 200 }),
+        listBatches({ limit: 200 }),
         listProjects({ limit: 200 }),
       ]);
 
@@ -194,6 +246,20 @@ export default function Dashboard() {
         reportCount: session.report_count,
       }));
 
+      const batchItems = batches.items.map((batch) => ({
+        kind: "batch",
+        id: batch.batch_id,
+        title: batch.title,
+        createdAt: batch.created_at,
+        updatedAt: batch.updated_at,
+        latest: batch.latest_message,
+        assetCount: batch.asset_count,
+        sceneCount: batch.scene_count,
+        promptCount: batch.prompt_count,
+        messageCount: batch.message_count,
+        status: batch.status,
+      }));
+
       const projectItems = projects.items.map((project) => ({
         kind: "project",
         id: project.project_id,
@@ -206,7 +272,7 @@ export default function Dashboard() {
         readyCount: project.ready_file_count ?? project.file_count,
       }));
 
-      setItems([...queryItems, ...projectItems]);
+      setItems([...queryItems, ...batchItems, ...projectItems]);
       setStatus("ready");
     } catch (err) {
       setLoadError(err.message);
@@ -240,6 +306,7 @@ export default function Dashboard() {
   }, [items, query, sort, typeFilter]);
 
   const queryCount = items.filter((item) => item.kind === "query").length;
+  const batchCount = items.filter((item) => item.kind === "batch").length;
   const projectCount = items.filter((item) => item.kind === "project").length;
 
   return (
@@ -254,8 +321,9 @@ export default function Dashboard() {
               Production <em className="text-amber-soft">Dashboard</em>
             </h1>
             <p className="mt-4 max-w-xl text-[13.5px] leading-relaxed text-muted">
-              Query sessions keep image references and QA history. Project sessions keep
-              production documents and prompt workbooks.
+              Query sessions keep image references and local visual evidence. Batch sessions
+              turn scripts, references and shot workbooks into deterministic prompts. Project
+              sessions keep production documents and prompt workbooks.
             </p>
           </div>
           <NewSessionControl
@@ -285,7 +353,9 @@ export default function Dashboard() {
                       ? items.length
                       : option.value === "query"
                         ? queryCount
-                        : projectCount}
+                        : option.value === "batch"
+                          ? batchCount
+                          : projectCount}
                   </span>
                 </button>
               );
@@ -357,8 +427,8 @@ export default function Dashboard() {
             <p className="eyebrow mb-3">Nothing here yet</p>
             <h2 className="font-display text-[28px] text-ivory">Start your first session</h2>
             <p className="mx-auto mt-2 max-w-md text-[13px] leading-relaxed text-muted">
-              Choose a Query Session for image QA, or a Project Session to work with
-              screenplays, shot divisions and prompt workbooks.
+              Choose a Query Session for image QA, a Batch Session for deterministic
+              prompt generation, or a Project Session for production documents.
             </p>
             <div className="mt-6 flex justify-center">
               <NewSessionControl
@@ -399,7 +469,7 @@ export default function Dashboard() {
       <footer className="border-t border-line/70">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-6 py-5 font-mono text-[9px] uppercase tracking-[0.16em] text-muted/60">
           <span>IMG QA · Production dashboard</span>
-          <span>SQLAlchemy sessions · v0.6</span>
+          <span>SQLAlchemy sessions · local CV · v0.7</span>
         </div>
       </footer>
     </div>
