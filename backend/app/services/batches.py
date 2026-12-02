@@ -1012,22 +1012,30 @@ class BatchStore:
     def environment_for_scene(
         self, batch_id: str, scene: BatchScene
     ) -> BatchEnvironment | None:
-        target = (scene.environment_name or scene.location or "").strip().lower()
-        if not target:
+        targets: list[str] = []
+        for value in (scene.environment_name, scene.location):
+            target = (value or "").strip().lower()
+            if target and target not in targets:
+                targets.append(target)
+        if not targets:
             return None
-        best: BatchEnvironment | None = None
-        best_score = 0
-        for environment in self.list_environments(batch_id):
-            name = environment.name.strip().lower()
-            score = 0
-            if name == target:
-                score = 100
-            elif name and (name in target or target in name):
-                score = len(name)
-            if score > best_score:
-                best = environment
-                best_score = score
-        return best
+        environments = self.list_environments(batch_id)
+        for target in targets:
+            best: BatchEnvironment | None = None
+            best_score = 0
+            for environment in environments:
+                name = environment.name.strip().lower()
+                score = 0
+                if name == target:
+                    score = 100
+                elif name and (name in target or target in name):
+                    score = len(name)
+                if score > best_score:
+                    best = environment
+                    best_score = score
+            if best is not None:
+                return best
+        return None
 
     def shots_for_scene(self, batch_id: str, scene: BatchScene) -> list[BatchShot]:
         with self._factory() as session:
