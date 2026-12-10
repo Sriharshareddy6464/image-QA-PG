@@ -1,8 +1,7 @@
-import io
-
 import numpy as np
 
 from app.config import CV_IMAGE_MAX_DIMENSION
+from app.services.cv.preprocess import prepare
 
 try:
     import cv2
@@ -14,25 +13,23 @@ def available() -> bool:
     return cv2 is not None
 
 
+def version() -> str | None:
+    return getattr(cv2, "__version__", None) if cv2 is not None else None
+
+
 def load(data: bytes, *, max_dimension: int | None = None) -> dict:
-    if cv2 is None:
-        return {"status": "unavailable", "error": "OpenCV is not installed."}
-    buffer = np.frombuffer(data, dtype=np.uint8)
-    image = cv2.imdecode(buffer, cv2.IMREAD_COLOR)
-    if image is None:
-        return {"status": "failed", "error": "Image bytes could not be decoded."}
+    prepared = prepare(
+        data, max_dimension=max_dimension or CV_IMAGE_MAX_DIMENSION
+    )
+    if prepared.status != "ok":
+        return {
+            "status": prepared.status,
+            "error": prepared.error,
+            "error_code": prepared.error_code,
+            "preprocessing": prepared.metadata(),
+        }
 
-    height, width = image.shape[:2]
-    limit = max_dimension or CV_IMAGE_MAX_DIMENSION
-    scale = 1.0
-    if max(height, width) > limit:
-        scale = limit / max(height, width)
-        image = cv2.resize(
-            image,
-            (max(1, int(width * scale)), max(1, int(height * scale))),
-            interpolation=cv2.INTER_AREA,
-        )
-
+    image = prepared.image
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
     blur = float(cv2.Laplacian(gray, cv2.CV_64F).var())
     brightness = float(gray.mean())
@@ -54,16 +51,7 @@ def load(data: bytes, *, max_dimension: int | None = None) -> dict:
     return {
         "status": "ok",
         "image": image,
-        "geometry": {
-            "width": int(width),
-            "height": int(height),
-            "analysis_width": int(image.shape[1]),
-            "analysis_height": int(image.shape[0]),
-            "scale": round(scale, 4),
-            "aspect_ratio": round(width / height, 3) if height else None,
-            "channels": 3,
-            "orientation": _orientation(width, height),
-        },
+        "geometry": prepared.geometry(),
         "quality": {
             "blur_variance": round(blur, 2),
             "brightness": round(brightness, 2),
@@ -73,15 +61,8 @@ def load(data: bytes, *, max_dimension: int | None = None) -> dict:
             "usable": blur >= 18 and 20 <= brightness <= 240,
         },
         "colors": colors,
+        "preprocessing": prepared.metadata(),
     }
-
-
-def _orientation(width: int, height: int) -> str:
-    if width > height * 1.08:
-        return "landscape"
-    if height > width * 1.08:
-        return "portrait"
-    return "square"
 
 
 def _dominant_colors(image: "np.ndarray", k: int = 4) -> dict:

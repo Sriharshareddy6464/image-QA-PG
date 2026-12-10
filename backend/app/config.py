@@ -76,6 +76,20 @@ YOLO_SEG_MODEL = os.getenv("YOLO_SEG_MODEL", "yolov8n-seg.pt").strip() or "yolov
 OCR_MIN_CONFIDENCE = float(os.getenv("OCR_MIN_CONFIDENCE", "0.5"))
 CV_ANALYSIS_CACHE_TTL_SECONDS = int(os.getenv("CV_ANALYSIS_CACHE_TTL_SECONDS", "86400"))
 
+# Visual-intelligence foundation (M1).
+CV_PIPELINE_VERSION = os.getenv("CV_PIPELINE_VERSION", "1.0").strip() or "1.0"
+CV_MODEL_DIR = Path(os.getenv("CV_MODEL_DIR", str(DATA_DIR / "models")))
+CV_DETECTION_CONFIDENCE = min(
+    0.99, max(0.01, float(os.getenv("CV_DETECTION_CONFIDENCE", "0.25")))
+)
+CV_SEGMENTATION_CONFIDENCE = min(
+    0.99, max(0.01, float(os.getenv("CV_SEGMENTATION_CONFIDENCE", "0.25")))
+)
+CV_INFERENCE_IMAGE_SIZE = max(320, int(os.getenv("CV_INFERENCE_IMAGE_SIZE", "960")))
+CV_PROCESSING_TIMEOUT_SECONDS = max(
+    5.0, float(os.getenv("CV_PROCESSING_TIMEOUT_SECONDS", "120"))
+)
+
 JOB_QUEUE_KEY = os.getenv("JOB_QUEUE_KEY", "imgqa:jobs")
 JOB_WORKER_ENABLED = os.getenv("JOB_WORKER_ENABLED", "true").strip().lower() not in {
     "0",

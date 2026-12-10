@@ -1,126 +1,227 @@
-import importlib.util
 import time
 from typing import Any
 
 from app.config import (
     CV_ANALYSIS_CACHE_TTL_SECONDS,
     CV_DEVICE,
+    CV_DETECTION_CONFIDENCE,
     CV_ENABLED,
     CV_IMAGE_MAX_DIMENSION,
+    CV_INFERENCE_IMAGE_SIZE,
+    CV_PIPELINE_VERSION,
+    CV_PROCESSING_TIMEOUT_SECONDS,
+    CV_SEGMENTATION_CONFIDENCE,
     DEPTH_ESTIMATION_ENABLED,
     MEDIAPIPE_ENABLED,
+    OCR_MIN_CONFIDENCE,
     OCR_ENABLED,
     SEGMENTATION_ENABLED,
     YOLO_ENABLED,
 )
-from app.services.cv import depth, detector, landmarks, ocr, opencv_analyzer, segmentation, spatial
+from app.services.cv import depth, detector, landmarks, ocr, opencv_analyzer, registry, segmentation, spatial
+from app.services.cv import device as device_manager
 
 
 def _error(exc: Exception) -> str:
     return f"{exc.__class__.__name__}: {str(exc)[:240]}"
 
 
-def analyze_image(data: bytes) -> dict[str, Any]:
-    """Run every enabled local module over one image and return evidence."""
-    started = time.perf_counter()
-    base = opencv_analyzer.load(data, max_dimension=CV_IMAGE_MAX_DIMENSION)
-    if base.get("status") != "ok":
+def _expired(deadline: float) -> bool:
+    return time.monotonic() >= deadline
+
+
+def _timed_out(deadline: float, label: str) -> dict[str, Any]:
+    return {
+        "status": "skipped",
+        "error": (
+            f"Processing deadline of {CV_PROCESSING_TIMEOUT_SECONDS:.0f}s reached "
+            f"before {label} analysis."
+        ),
+    }
+
+
+class VisualIntelligenceEngine:
+    """Single entry point for local visual evidence extraction.
+
+    Module implementations stay in their own files. This class owns the
+    ordering, degradation rules, timeout budget and provenance metadata.
+    """
+
+    def capabilities(self) -> dict[str, Any]:
+        modules = registry.snapshot()
         return {
-            "status": "failed",
-            "error": base.get("error") or "OpenCV could not read the image.",
-            "engine": {"device": CV_DEVICE, "modules": {"opencv": "unavailable"}},
-            "duration_ms": int((time.perf_counter() - started) * 1000),
-            "cache_ttl_seconds": CV_ANALYSIS_CACHE_TTL_SECONDS,
+            "validation": {"implemented": True, "module": "preprocess"},
+            "preprocessing": {"implemented": True, "module": "preprocess"},
+            "classification": {"implemented": False, "planned": "M2"},
+            "object_detection": {
+                "implemented": True,
+                "available": modules["yolo"]["availability"],
+                "module": "yolo",
+            },
+            "instance_segmentation": {
+                "implemented": True,
+                "available": modules["segmentation"]["availability"],
+                "module": "segmentation",
+            },
+            "ocr": {
+                "implemented": True,
+                "available": modules["ocr"]["availability"],
+                "module": "ocr",
+            },
+            "landmarks": {
+                "implemented": True,
+                "available": modules["mediapipe"]["availability"],
+                "module": "mediapipe",
+            },
+            "depth": {"implemented": False, "planned": "feature"},
+            "tracking": {"implemented": False, "planned": "M6"},
+            "embeddings": {"implemented": False, "planned": "M7"},
         }
 
-    image = base["image"]
-    geometry = base["geometry"]
-    evidence: dict[str, Any] = {
-        "status": "ok",
-        "engine": {
+    def status(self, *, refresh: bool = False) -> dict[str, Any]:
+        modules = registry.snapshot(refresh=refresh)
+        return {
+            "enabled": CV_ENABLED,
+            "pipeline_version": CV_PIPELINE_VERSION,
             "device": CV_DEVICE,
-            "modules": {"opencv": "ok"},
-        },
-        "image": geometry,
-        "quality": base["quality"],
-        "colors": base["colors"],
-    }
+            "device_detail": device_manager.status(refresh=refresh),
+            "modules": {
+                module_id: modules[module_id]["legacy"]
+                for module_id in registry.MODULE_ORDER
+            },
+            "module_details": {
+                module_id: modules[module_id]
+                for module_id in registry.MODULE_ORDER
+            },
+            "capabilities": self.capabilities(),
+            "preprocessing": {
+                "max_dimension": CV_IMAGE_MAX_DIMENSION,
+                "timeout_seconds": CV_PROCESSING_TIMEOUT_SECONDS,
+                "inference_image_size": CV_INFERENCE_IMAGE_SIZE,
+                "confidence": {
+                    "detection": CV_DETECTION_CONFIDENCE,
+                    "segmentation": CV_SEGMENTATION_CONFIDENCE,
+                    "ocr_min": OCR_MIN_CONFIDENCE,
+                },
+            },
+        }
 
-    detection_result: dict[str, Any]
-    if YOLO_ENABLED:
-        try:
-            detection_result = detector.detect(image)
-        except Exception as exc:  # model download/GPU failures are isolated
-            detection_result = {"status": "failed", "error": _error(exc), "detections": []}
-    else:
-        detection_result = {"status": "disabled", "detections": []}
-    evidence["detections"] = detection_result
-    evidence["engine"]["modules"]["yolo"] = detection_result.get("status", "failed")
+    def analyze(self, data: bytes) -> dict[str, Any]:
+        """Run every enabled local module over one image and return evidence."""
+        started = time.perf_counter()
+        deadline = started + CV_PROCESSING_TIMEOUT_SECONDS
+        device_detail = device_manager.status()
+        base = opencv_analyzer.load(data, max_dimension=CV_IMAGE_MAX_DIMENSION)
+        if base.get("status") != "ok":
+            return {
+                "status": "failed",
+                "error": base.get("error") or "OpenCV could not read the image.",
+                "error_code": base.get("error_code"),
+                "preprocessing": base.get("preprocessing"),
+                "engine": {
+                    "pipeline_version": CV_PIPELINE_VERSION,
+                    "device": device_detail["selected"],
+                    "device_preference": CV_DEVICE,
+                    "modules": {"opencv": base.get("status", "failed")},
+                    "timeout_seconds": CV_PROCESSING_TIMEOUT_SECONDS,
+                },
+                "duration_ms": int((time.perf_counter() - started) * 1000),
+                "cache_ttl_seconds": CV_ANALYSIS_CACHE_TTL_SECONDS,
+            }
 
-    detections = detection_result.get("detections") or []
-    evidence["spatial"] = spatial.build(
-        detections, geometry["width"], geometry["height"], depth=depth.status()
-    )
+        image = base["image"]
+        geometry = base["geometry"]
+        evidence: dict[str, Any] = {
+            "status": "ok",
+            "engine": {
+                "pipeline_version": CV_PIPELINE_VERSION,
+                "device": device_detail["selected"],
+                "device_preference": CV_DEVICE,
+                "modules": {"opencv": "ok"},
+                "timeout_seconds": CV_PROCESSING_TIMEOUT_SECONDS,
+            },
+            "image": geometry,
+            "preprocessing": base.get("preprocessing"),
+            "quality": base["quality"],
+            "colors": base["colors"],
+        }
 
-    if SEGMENTATION_ENABLED:
-        try:
-            evidence["segmentation"] = segmentation.segment(image)
-        except Exception as exc:
-            evidence["segmentation"] = {"status": "failed", "error": _error(exc)}
-    else:
-        evidence["segmentation"] = {"status": "disabled"}
-    evidence["engine"]["modules"]["segmentation"] = evidence["segmentation"].get("status")
+        detection_result: dict[str, Any]
+        if not YOLO_ENABLED:
+            detection_result = {"status": "disabled", "detections": []}
+        elif _expired(deadline):
+            detection_result = _timed_out(deadline, "object detection")
+        else:
+            try:
+                detection_result = detector.detect(image)
+            except Exception as exc:  # model download/GPU failures are isolated
+                detection_result = {
+                    "status": "failed",
+                    "error": _error(exc),
+                    "detections": [],
+                }
+        evidence["detections"] = detection_result
+        evidence["engine"]["modules"]["yolo"] = detection_result.get("status", "failed")
 
-    if OCR_ENABLED:
-        try:
-            evidence["ocr"] = ocr.extract(image)
-        except Exception as exc:
-            evidence["ocr"] = {"status": "failed", "error": _error(exc), "lines": []}
-    else:
-        evidence["ocr"] = {"status": "disabled", "lines": []}
-    evidence["engine"]["modules"]["ocr"] = evidence["ocr"].get("status")
+        detections = detection_result.get("detections") or []
+        evidence["spatial"] = spatial.build(
+            detections, geometry["width"], geometry["height"], depth=depth.status()
+        )
 
-    if MEDIAPIPE_ENABLED:
-        try:
-            evidence["landmarks"] = landmarks.extract(image)
-        except Exception as exc:
-            evidence["landmarks"] = {"status": "failed", "error": _error(exc)}
-    else:
-        evidence["landmarks"] = {"status": "disabled"}
-    evidence["engine"]["modules"]["landmarks"] = evidence["landmarks"].get("status")
+        if not SEGMENTATION_ENABLED:
+            evidence["segmentation"] = {"status": "disabled"}
+        elif _expired(deadline):
+            evidence["segmentation"] = _timed_out(deadline, "segmentation")
+        else:
+            try:
+                evidence["segmentation"] = segmentation.segment(image)
+            except Exception as exc:
+                evidence["segmentation"] = {"status": "failed", "error": _error(exc)}
+        evidence["engine"]["modules"]["segmentation"] = evidence["segmentation"].get(
+            "status"
+        )
 
-    if DEPTH_ESTIMATION_ENABLED:
-        try:
-            evidence["depth"] = depth.estimate(image)
-        except Exception as exc:
-            evidence["depth"] = {"status": "failed", "error": _error(exc)}
-    else:
-        evidence["depth"] = {"status": "disabled"}
+        if not OCR_ENABLED:
+            evidence["ocr"] = {"status": "disabled", "lines": []}
+        elif _expired(deadline):
+            evidence["ocr"] = {**_timed_out(deadline, "OCR"), "lines": []}
+        else:
+            try:
+                evidence["ocr"] = ocr.extract(image)
+            except Exception as exc:
+                evidence["ocr"] = {"status": "failed", "error": _error(exc), "lines": []}
+        evidence["engine"]["modules"]["ocr"] = evidence["ocr"].get("status")
 
-    evidence["duration_ms"] = int((time.perf_counter() - started) * 1000)
-    evidence["cache_ttl_seconds"] = CV_ANALYSIS_CACHE_TTL_SECONDS
-    return evidence
+        if not MEDIAPIPE_ENABLED:
+            evidence["landmarks"] = {"status": "disabled"}
+        elif _expired(deadline):
+            evidence["landmarks"] = _timed_out(deadline, "landmark")
+        else:
+            try:
+                evidence["landmarks"] = landmarks.extract(image)
+            except Exception as exc:
+                evidence["landmarks"] = {"status": "failed", "error": _error(exc)}
+        evidence["engine"]["modules"]["landmarks"] = evidence["landmarks"].get(
+            "status"
+        )
+
+        if not DEPTH_ESTIMATION_ENABLED:
+            evidence["depth"] = {"status": "disabled"}
+        elif _expired(deadline):
+            evidence["depth"] = _timed_out(deadline, "depth")
+        else:
+            try:
+                evidence["depth"] = depth.estimate(image)
+            except Exception as exc:
+                evidence["depth"] = {"status": "failed", "error": _error(exc)}
+
+        evidence["duration_ms"] = int((time.perf_counter() - started) * 1000)
+        evidence["cache_ttl_seconds"] = CV_ANALYSIS_CACHE_TTL_SECONDS
+        return evidence
 
 
-def _module(flag: bool, package: str | tuple[str, ...]) -> str:
-    if not flag:
-        return "disabled"
-    names = (package,) if isinstance(package, str) else package
-    installed = any(importlib.util.find_spec(name) is not None for name in names)
-    return "ready" if installed else "unavailable"
+engine = VisualIntelligenceEngine()
 
-
-def engine_status() -> dict[str, Any]:
-    """Report module readiness without loading any model into memory."""
-    return {
-        "enabled": CV_ENABLED,
-        "device": CV_DEVICE,
-        "modules": {
-            "opencv": "ready" if opencv_analyzer.available() else "unavailable",
-            "yolo": _module(YOLO_ENABLED, "ultralytics"),
-            "segmentation": _module(SEGMENTATION_ENABLED, "ultralytics"),
-            "ocr": _module(OCR_ENABLED, ("pytesseract", "paddleocr")),
-            "mediapipe": _module(MEDIAPIPE_ENABLED, "mediapipe"),
-            "depth": _module(DEPTH_ESTIMATION_ENABLED, "torch"),
-        },
-    }
+# Compatibility wrappers for existing call sites.
+analyze_image = engine.analyze
+engine_status = engine.status

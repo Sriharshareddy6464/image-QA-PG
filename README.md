@@ -195,6 +195,12 @@ Compose reads the root `.env`; the backend also reads `backend/.env`.
 | `CV_DEVICE`              | `auto`                               | `cpu`, `cuda` or `auto` for YOLO     |
 | `CV_AUTO_ANALYZE_QUERY`  | `true`                               | Analyze query uploads on arrival     |
 | `CV_IMAGE_MAX_DIMENSION` | `2048`                               | Downscale before CV measurements     |
+| `CV_PIPELINE_VERSION`    | `1.0`                                | Recorded on every analysis run       |
+| `CV_MODEL_DIR`           | `.data/models`                       | Preferred location for local weights |
+| `CV_DETECTION_CONFIDENCE` | `0.25`                              | YOLO detection threshold             |
+| `CV_SEGMENTATION_CONFIDENCE` | `0.25`                           | YOLO segmentation threshold          |
+| `CV_INFERENCE_IMAGE_SIZE` | `960`                               | Inference image size for YOLO        |
+| `CV_PROCESSING_TIMEOUT_SECONDS` | `120`                          | Deadline before optional modules are skipped |
 | `YOLO_ENABLED`           | `true`                               | Object detection when installed      |
 | `YOLO_MODEL`             | `yolov8n.pt`                         | YOLO weights (downloaded on first use) |
 | `OCR_ENABLED`            | `true`                               | Text extraction when installed       |
@@ -316,7 +322,14 @@ structured processing never needs an API key.
   "job_queue": { "mode": "redis", "depth": 0 },
   "computer_vision": {
     "enabled": true,
+    "pipeline_version": "1.0",
     "device": "auto",
+    "device_detail": {
+      "selected": "cpu",
+      "cuda_available": false,
+      "fallback": false,
+      "reason": "torch is not installed; running on CPU."
+    },
     "modules": {
       "opencv": "ready",
       "yolo": "unavailable",
@@ -324,6 +337,15 @@ structured processing never needs an API key.
       "ocr": "unavailable",
       "mediapipe": "unavailable",
       "depth": "disabled"
+    },
+    "module_details": {
+      "opencv": {
+        "status": "ready",
+        "version": "4.10.0",
+        "device": "cpu",
+        "verified": true,
+        "error": null
+      }
     }
   }
 }
@@ -334,6 +356,22 @@ reports configuration only, not live provider reachability. `job_queue.mode` is 
 when a ping succeeds and `local` otherwise (thread-pool fallback). CV modules report
 `ready`, `unavailable` (package missing), `disabled` or `failed`; the base image ships
 OpenCV, while YOLO/OCR/MediaPipe need `requirements-cv.txt`.
+
+`computer_vision` keeps the original `modules` string map and adds detail alongside it
+(`module_details` is abbreviated above; it always contains all six modules):
+
+- `module_details.<id>` — `status` (`available`, `ready`, `loading`, `unavailable`,
+  `failed`, `disabled`), `installed`, `availability`, `model`, `version`, `device`,
+  `error`, `note`, `verified`. Only OpenCV is smoke-tested during health; YOLO reports
+  `available` until a model is actually loaded, and OCR reports `ready` only after the
+  tesseract binary answers a version check. The tesseract binary is installed in the
+  image, but `pytesseract` is optional, so OCR stays `unavailable` until
+  `requirements-cv.txt` is installed.
+- `device_detail` — the real selection behind `CV_DEVICE`: `selected` (`cpu` or a GPU
+  index), `cuda_available`, `cuda_runtime`, device names and a fallback reason. CUDA is
+  used only when torch reports a working runtime; otherwise the engine runs on CPU.
+- `capabilities` — which operations are implemented versus planned in the visual
+  intelligence roadmap (`docs/visual-intelligence-audit.md`).
 
 ### Legacy one-shot QA
 
@@ -369,16 +407,49 @@ untouched.
   the queue, resolves scenes and verifies a six-section prompt (17 checks).
 - `backend/scripts/check_cv.py` — live local-CV check with a synthetic frame: analysis,
   manual re-run and, when no key is configured, the keyless chat reply (13 checks).
+- `backend/scripts/check_cv_foundation.py` — M1 foundation checks without external
+  services: valid/large/corrupt/empty preprocessing, source-byte immutability,
+  coordinate mapping, engine provenance, registry honesty, device CPU fallback and
+  the extended health payload (add `--base-url` to check a live backend).
 - `backend/scripts/smoke_conversation.py` — real API calls; needs a running backend, a
   valid key and sample images named `character.*`, `environment.*`, `mastershot.*`,
   `generated.*`.
 - Container verification (Dec 2026): all four services healthy; `/api/health` reports
-  the text provider, Redis queue and CV modules; `check_batch.py` and `check_cv.py` pass
-  against the Compose stack; `check_cv.py` also passes against a keyless local instance
-  (SQLite, thread-pool queue); the dashboard shows green query, yellow batch and red
-  project cards; prompt generation was exercised through the Batch Studio UI; earlier
-  runs migrated legacy SQLite data and survived `docker compose down` + `up`;
-  `npm run build` passes.
+  the text provider, Redis queue, CV modules, registry details and the resolved device;
+  `check_batch.py`, `check_cv.py` and `check_cv_foundation.py` pass against the Compose
+  stack; `check_cv.py` also passed against a keyless local instance (SQLite, thread-pool
+  queue); the dashboard shows green query, yellow batch and red project cards; prompt
+  generation was exercised through the Batch Studio UI; earlier runs migrated legacy
+  SQLite data and survived `docker compose down` + `up`; `npm run build` passes.
+
+Run the foundation checks inside the backend container:
+
+```bash
+docker compose exec -T backend sh -c \
+  'export PYTHONPATH=/app && python scripts/check_cv_foundation.py \
+   --base-url http://127.0.0.1:8000'
+```
+
+## Visual intelligence foundation (M0/M1)
+
+The roadmap is documented in `docs/visual-intelligence-audit.md` (M0). M1 adds the
+foundation the later milestones build on:
+
+- `services/cv/preprocess.py` — byte validation, decode, long-edge downscale and a
+  record of original dimensions, scale and transformations. Source bytes are never
+  modified; `to_source_pixels` / `to_source_bbox` map analysis coordinates back.
+- `services/cv/device.py` — resolves `CV_DEVICE` against real torch/CUDA facts and
+  falls back to CPU with a stated reason.
+- `services/cv/registry.py` — per-module registry with status, model, version, device,
+  artifact location and error. Only modules that pass a functional check report
+  `ready`; installed packages alone report `available`.
+- `services/cv/engine.py` — `VisualIntelligenceEngine` keeps module code separate,
+  records `pipeline_version`, enforces `CV_PROCESSING_TIMEOUT_SECONDS` between stages
+  and marks remaining optional modules `skipped` instead of failing the asset.
+
+Classification, segmentation artifacts, geometry, tracking, embeddings and visual
+comparison remain future milestones; the health `capabilities` map reports them as
+planned rather than implying they exist.
 
 ## Analysis pipeline
 
@@ -389,8 +460,10 @@ untouched.
 3. **Query conversation:** one request per turn carrying labeled images and recent history.
 4. **Local CV (query):** OpenCV measures sharpness, exposure, contrast, edge density,
    orientation and a k-means palette; optional YOLO detections, OCR and MediaPipe faces
-   add evidence. Results are stored per asset and re-runnable. Without an API key the
-   reply is composed locally from these facts and names its limits.
+   add evidence. Preprocessing records original dimensions and scale, missing modules
+   stay explicit and modules past the processing deadline are marked skipped. Results
+   are stored per asset and re-runnable. Without an API key the reply is composed
+   locally from these facts and names its limits.
 5. **Project chat:** one request per turn carrying labeled document excerpts within a
    character budget, with explicit truncation disclosure and untrusted-content rules.
 6. **Batch pipeline:** hybrid document parsing (screenplay, structured scripts, shot
@@ -407,6 +480,8 @@ Instructions live in `backend/app/prompts/`.
 img-qa/
 ├── docker-compose.yml      frontend, backend, db (pgvector), redis
 ├── .env.example            Compose settings (placeholders only)
+├── docs/
+│   └── visual-intelligence-audit.md   M0 audit and roadmap baseline
 ├── frontend/               React + Vite + Tailwind, built and served by Nginx
 │   ├── Dockerfile          multi-stage node build -> nginx
 │   ├── nginx.conf          /api/ proxy + SPA fallback
@@ -423,7 +498,7 @@ img-qa/
     ├── Dockerfile          non-root Python image, startup migrations, CV system libs
     ├── requirements-cv.txt optional YOLO / MediaPipe / OCR extras
     ├── alembic/            versioned schema migrations
-    ├── scripts/            migration, project/batch/CV checks, smoke tests
+    ├── scripts/            migration, project/batch/CV/foundation checks, smoke tests
     └── app/
         ├── routes/         qa.py, sessions.py, projects.py, batches.py
         ├── schemas/        qa_schema.py, chat_schema.py, project_schema.py,
@@ -431,7 +506,8 @@ img-qa/
         ├── services/       database.py, sessions.py, projects.py, documents.py,
         │                   project_chat.py, chat.py, vision.py, cache.py,
         │                   batches.py, batch_processing.py, batch_chat.py,
-        │                   document_intelligence.py, queue.py, cv/,
+        │                   document_intelligence.py, queue.py,
+        │                   cv/ (engine, preprocess, device, registry, modules),
         │                   prompt_engine/
         └── prompts/        qa_instructions.txt, chat_instructions.txt,
                             project_chat_instructions.txt

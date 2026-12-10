@@ -1,23 +1,36 @@
+import importlib.util
 import threading
+from pathlib import Path
 
 import numpy as np
 
-from app.config import CV_DEVICE, YOLO_SEG_MODEL
+from app.config import (
+    CV_INFERENCE_IMAGE_SIZE,
+    CV_MODEL_DIR,
+    CV_SEGMENTATION_CONFIDENCE,
+    YOLO_SEG_MODEL,
+)
+from app.services.cv import device as device_manager
 
 _model = None
 _model_error: str | None = None
 _lock = threading.Lock()
 
 
-def _resolve_device() -> str:
-    if CV_DEVICE not in {"auto", ""}:
-        return CV_DEVICE
-    try:
-        import torch
+def _weights(name: str) -> str:
+    path = Path(name)
+    if path.is_absolute():
+        return str(path)
+    candidate = CV_MODEL_DIR / name
+    return str(candidate) if candidate.is_file() else name
 
-        return "0" if torch.cuda.is_available() else "cpu"
-    except Exception:
-        return "cpu"
+
+def loaded() -> bool:
+    return _model is not None
+
+
+def load_error() -> str | None:
+    return _model_error
 
 
 def _load():
@@ -33,18 +46,31 @@ def _load():
             _model_error = f"ultralytics is not installed ({exc.__class__.__name__})"
             raise RuntimeError(_model_error)
         try:
-            _model = YOLO(YOLO_SEG_MODEL)
+            _model = YOLO(_weights(YOLO_SEG_MODEL))
         except Exception as exc:
             _model_error = f"Segmentation model '{YOLO_SEG_MODEL}' could not load: {exc}"
             raise RuntimeError(_model_error)
         return _model
 
 
-def segment(image: "np.ndarray", *, confidence: float = 0.25) -> dict:
+def segment(
+    image: "np.ndarray", *, confidence: float = CV_SEGMENTATION_CONFIDENCE
+) -> dict:
+    if importlib.util.find_spec("ultralytics") is None:
+        return {
+            "status": "unavailable",
+            "error": "ultralytics is not installed; segmentation is skipped.",
+            "regions": [],
+            "note": "Install requirements-cv.txt to enable instance segmentation.",
+        }
     model = _load()
-    device = _resolve_device()
+    device = device_manager.resolve_device()
     results = model.predict(
-        image, conf=confidence, device=device, verbose=False, imgsz=960
+        image,
+        conf=confidence,
+        device=device,
+        verbose=False,
+        imgsz=CV_INFERENCE_IMAGE_SIZE,
     )
     names = getattr(model, "names", {}) or {}
     height, width = image.shape[:2]
@@ -74,6 +100,9 @@ def segment(image: "np.ndarray", *, confidence: float = 0.25) -> dict:
         "status": "ok",
         "model": YOLO_SEG_MODEL,
         "device": device,
+        "threshold": confidence,
+        "coordinate_space": "analysis_image_pixels",
+        "analysis_size": {"width": int(width), "height": int(height)},
         "regions": masks_summary[:40],
         "foreground_ratio": round(min(covered, total_pixels) / total_pixels, 4),
         "note": "Instance masks are approximate regions, not production cut-outs.",
