@@ -135,6 +135,24 @@ def _evidence_block(state: SessionState) -> str | None:
         spatial = evidence.get("spatial") or {}
         if spatial.get("overlaps"):
             entry["spatial_overlaps"] = spatial["overlaps"][:6]
+        role = evidence.get("asset_role") or {}
+        if role.get("role"):
+            entry["asset_role"] = {
+                "role": role.get("role"),
+                "source": role.get("source"),
+                "confidence": role.get("confidence"),
+            }
+        classification = evidence.get("classification") or {}
+        confident = classification.get("confident_labels") or []
+        uncertain = classification.get("uncertain_labels") or []
+        if confident or uncertain or classification.get("status") not in {None, "ok"}:
+            entry["visual_content"] = {
+                "status": classification.get("status"),
+                "method": classification.get("method"),
+                "confident": confident,
+                "uncertain": uncertain,
+                "people_presence": (classification.get("person") or {}).get("presence"),
+            }
         entries.append(entry)
     if not entries:
         return None
@@ -186,6 +204,15 @@ def _local_reply(state: SessionState, chosen: list[ImageAsset], labels: dict[str
             facts.append(f"text “{ocr_text[:160]}”")
         if landmarks.get("status") == "ok":
             facts.append(f"faces {landmarks.get('faces', 0)}")
+        role = evidence.get("asset_role") or {}
+        if role.get("role"):
+            facts.append(f"role {role.get('role')} ({role.get('source')})")
+        classification = evidence.get("classification") or {}
+        confident = classification.get("confident_labels") or []
+        if confident:
+            facts.append("content " + ", ".join(confident))
+        elif classification.get("status") in {"partial", "unavailable", "failed", "disabled", "skipped"}:
+            facts.append(f"content {classification.get('status')}")
         lines.append(f"- [{label}] {asset.filename}: " + "; ".join(facts))
     if analysed == 0:
         lines.append(

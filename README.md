@@ -358,7 +358,7 @@ when a ping succeeds and `local` otherwise (thread-pool fallback). CV modules re
 OpenCV, while YOLO/OCR/MediaPipe need `requirements-cv.txt`.
 
 `computer_vision` keeps the original `modules` string map and adds detail alongside it
-(`module_details` is abbreviated above; it always contains all six modules):
+(`module_details` is abbreviated above; it always contains all seven modules):
 
 - `module_details.<id>` — `status` (`available`, `ready`, `loading`, `unavailable`,
   `failed`, `disabled`), `installed`, `availability`, `model`, `version`, `device`,
@@ -366,7 +366,9 @@ OpenCV, while YOLO/OCR/MediaPipe need `requirements-cv.txt`.
   `available` until a model is actually loaded, and OCR reports `ready` only after the
   tesseract binary answers a version check. The tesseract binary is installed in the
   image, but `pytesseract` is optional, so OCR stays `unavailable` until
-  `requirements-cv.txt` is installed.
+  `requirements-cv.txt` is installed. `classification` reports `ready` only after the
+  local CLIP model performed at least one inference; it stays `unavailable` until
+  `requirements-classifier.txt` and `scripts/download_classifier_model.py` are run.
 - `device_detail` — the real selection behind `CV_DEVICE`: `selected` (`cpu` or a GPU
   index), `cuda_available`, `cuda_runtime`, device names and a fallback reason. CUDA is
   used only when torch reports a working runtime; otherwise the engine runs on CPU.
@@ -411,6 +413,14 @@ untouched.
   services: valid/large/corrupt/empty preprocessing, source-byte immutability,
   coordinate mapping, engine provenance, registry honesty, device CPU fallback and
   the extended health payload (add `--base-url` to check a live backend).
+- `backend/scripts/check_classification.py` — M2 checks: metadata-only asset-role
+  mapping, real CLIP predictions on the seven fixtures in
+  `backend/scripts/fixtures/classification/`, confidence/uncertainty gating, person
+  count provenance, same-image role/content separation, OpenCV fallback and failure
+  isolation (add `--base-url` to verify persisted query evidence and keyless chat).
+- `backend/scripts/benchmark_classification.py` — compares CLIP, MobileNetV2-050
+  and the OpenCV fallback on the fixtures; measured results are in
+  `docs/visual-classification-evaluation.md`.
 - `backend/scripts/smoke_conversation.py` — real API calls; needs a running backend, a
   valid key and sample images named `character.*`, `environment.*`, `mastershot.*`,
   `generated.*`.
@@ -447,9 +457,46 @@ foundation the later milestones build on:
   records `pipeline_version`, enforces `CV_PROCESSING_TIMEOUT_SECONDS` between stages
   and marks remaining optional modules `skipped` instead of failing the asset.
 
-Classification, segmentation artifacts, geometry, tracking, embeddings and visual
-comparison remain future milestones; the health `capabilities` map reports them as
-planned rather than implying they exist.
+## Classification (M2)
+
+M2 adds two independent layers, documented with benchmark measurements in
+`docs/visual-classification-evaluation.md`:
+
+- `services/cv/asset_role.py` — maps explicit upload metadata to an application role
+  (`character_reference`, `environment_reference`, `mastershot`, `production_shot`,
+  `document`, `other`, or `unknown` when context is insufficient). Query upload roles
+  (`character`, `environment`, `mastershot`, `generated`), batch asset kinds and
+  project documents map deterministically; pixels are never used, and existing upload
+  categories and session behavior are unchanged.
+- `services/cv/classifier.py` — optional local zero-shot CLIP ViT-B/32 int8 ONNX for
+  observable visual content (indoor/outdoor, architecture, landscape,
+  photograph/illustration, day/night, person presence, document page). Per-group
+  confidences below `CV_CLASSIFICATION_MIN_CONFIDENCE` stay marked uncertain; person
+  count is only taken from YOLO detections when available. When the model or packages
+  are missing, deterministic OpenCV measurements return a `partial` result with zero
+  confident labels and the pipeline continues.
+
+Engine evidence keeps `asset_role` and `classification` as separate sections, and chat
+evidence/replies present the role (from upload metadata) separately from measured visual
+content. Query uploads pass `{"source": "query", "category": role}` and batch image
+assets pass `{"source": "batch", "category": kind}`. Content labels never identify
+fictional characters or infer story roles.
+
+Enable the optional classifier inside the backend container:
+
+```bash
+docker compose exec -T -u root backend pip install -r requirements-classifier.txt
+docker compose exec -T backend python scripts/download_classifier_model.py
+```
+
+(The model files land in bind-mounted `backend/.data/models/clip` and survive rebuilds;
+the `pip install` is runtime-local until `requirements-classifier.txt` is installed into
+an image you control.) Without this step the analysis still succeeds with OpenCV
+evidence and content classification reported as `unavailable`/`partial`.
+
+Segmentation artifacts, geometry, tracking, embeddings and visual comparison remain
+future milestones; the health `capabilities` map reports them as planned rather than
+implying they exist.
 
 ## Analysis pipeline
 
@@ -481,7 +528,8 @@ img-qa/
 ├── docker-compose.yml      frontend, backend, db (pgvector), redis
 ├── .env.example            Compose settings (placeholders only)
 ├── docs/
-│   └── visual-intelligence-audit.md   M0 audit and roadmap baseline
+│   ├── visual-intelligence-audit.md   M0 audit and roadmap baseline
+│   └── visual-classification-evaluation.md  M2 candidate comparison and results
 ├── frontend/               React + Vite + Tailwind, built and served by Nginx
 │   ├── Dockerfile          multi-stage node build -> nginx
 │   ├── nginx.conf          /api/ proxy + SPA fallback
@@ -497,6 +545,7 @@ img-qa/
 └── backend/                FastAPI
     ├── Dockerfile          non-root Python image, startup migrations, CV system libs
     ├── requirements-cv.txt optional YOLO / MediaPipe / OCR extras
+    ├── requirements-classifier.txt optional local CLIP (onnxruntime + tokenizers)
     ├── alembic/            versioned schema migrations
     ├── scripts/            migration, project/batch/CV/foundation checks, smoke tests
     └── app/

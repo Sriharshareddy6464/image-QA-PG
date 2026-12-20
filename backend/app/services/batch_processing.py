@@ -82,7 +82,14 @@ def _run_query_analysis(payload: dict) -> dict:
         raise ValueError("Image asset is missing.")
     data = stores.session_store.read_asset(state, asset)
 
-    result = _analyze(data)
+    result = _analyze(
+        data,
+        context={
+            "source": "query",
+            "category": asset.role,
+            "mime_type": getattr(asset, "mime_type", None),
+        },
+    )
     store.clear_evidence(asset_id=asset_id)
     _persist_evidence(result, batch_id=None, scope="query", asset_id=asset_id)
     status = "ready" if result.get("status") == "ok" else "failed"
@@ -99,22 +106,24 @@ def _run_query_analysis(payload: dict) -> dict:
     }
 
 
-def _analyze(data: bytes) -> dict:
+def _analyze(data: bytes, context: dict | None = None) -> dict:
     if not CV_ENABLED:
         return {
             "status": "failed",
             "error": "Local computer vision is disabled (CV_ENABLED=false).",
             "engine": {"modules": {}},
         }
-    return cv_engine.analyze_image(data)
+    return cv_engine.analyze_image(data, context=context)
 
 
 def _persist_evidence(result: dict, *, batch_id: str | None, scope: str, asset_id: str) -> None:
     store = stores.batch_store
     sections = (
+        "asset_role",
         "quality",
         "colors",
         "detections",
+        "classification",
         "segmentation",
         "ocr",
         "landmarks",
@@ -129,12 +138,18 @@ def _persist_evidence(result: dict, *, batch_id: str | None, scope: str, asset_i
             values = [item.get("confidence") for item in value.get("detections") or []]
             values = [item for item in values if isinstance(item, (int, float))]
             confidence = round(sum(values) / len(values), 4) if values else None
+        if section == "classification":
+            raw_model = value.get("model")
+            model_name = raw_model.get("id") if isinstance(raw_model, dict) else raw_model
+        else:
+            raw_model = value.get("model") or value.get("engine")
+            model_name = raw_model if isinstance(raw_model, str) else json.dumps(raw_model) if raw_model else None
         store.add_evidence(
             batch_id=batch_id,
             scope=scope,
             asset_id=asset_id,
             processor=section,
-            model_name=value.get("model") or value.get("engine"),
+            model_name=model_name,
             evidence_type=section,
             confidence=confidence,
             result=value,
@@ -191,7 +206,14 @@ def _process_document_asset(batch_id: str, asset: BatchAsset, data: bytes) -> di
 
 def _process_image_asset(batch_id: str, asset: BatchAsset, data: bytes) -> dict:
     store = stores.batch_store
-    result = _analyze(data)
+    result = _analyze(
+        data,
+        context={
+            "source": "batch",
+            "category": asset.kind,
+            "mime_type": asset.mime_type,
+        },
+    )
     store.clear_evidence(asset_id=asset.id)
     if result.get("status") == "ok":
         _persist_evidence(result, batch_id=batch_id, scope="batch", asset_id=asset.id)

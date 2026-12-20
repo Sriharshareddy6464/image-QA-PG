@@ -3,6 +3,8 @@ from typing import Any
 
 from app.config import (
     CV_ANALYSIS_CACHE_TTL_SECONDS,
+    CV_CLASSIFICATION_ENABLED,
+    CV_CLASSIFICATION_MIN_CONFIDENCE,
     CV_DEVICE,
     CV_DETECTION_CONFIDENCE,
     CV_ENABLED,
@@ -18,7 +20,7 @@ from app.config import (
     SEGMENTATION_ENABLED,
     YOLO_ENABLED,
 )
-from app.services.cv import depth, detector, landmarks, ocr, opencv_analyzer, registry, segmentation, spatial
+from app.services.cv import asset_role, classifier, depth, detector, landmarks, ocr, opencv_analyzer, registry, segmentation, spatial
 from app.services.cv import device as device_manager
 
 
@@ -52,7 +54,12 @@ class VisualIntelligenceEngine:
         return {
             "validation": {"implemented": True, "module": "preprocess"},
             "preprocessing": {"implemented": True, "module": "preprocess"},
-            "classification": {"implemented": False, "planned": "M2"},
+            "classification": {
+                "implemented": True,
+                "available": modules["classification"]["availability"],
+                "module": "classification",
+                "asset_role": {"implemented": True, "module": "asset_role"},
+            },
             "object_detection": {
                 "implemented": True,
                 "available": modules["yolo"]["availability"],
@@ -102,15 +109,22 @@ class VisualIntelligenceEngine:
                     "detection": CV_DETECTION_CONFIDENCE,
                     "segmentation": CV_SEGMENTATION_CONFIDENCE,
                     "ocr_min": OCR_MIN_CONFIDENCE,
+                    "classification_min": CV_CLASSIFICATION_MIN_CONFIDENCE,
                 },
             },
         }
 
-    def analyze(self, data: bytes) -> dict[str, Any]:
-        """Run every enabled local module over one image and return evidence."""
+    def analyze(self, data: bytes, *, context: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Run every enabled local module over one image and return evidence.
+
+        ``context`` carries upload metadata (source, category, mime_type) used
+        by asset-role classification; it never influences visual-content
+        classification and image pixels never influence the asset role.
+        """
         started = time.perf_counter()
         deadline = started + CV_PROCESSING_TIMEOUT_SECONDS
         device_detail = device_manager.status()
+        role = asset_role.classify(context)
         base = opencv_analyzer.load(data, max_dimension=CV_IMAGE_MAX_DIMENSION)
         if base.get("status") != "ok":
             return {
@@ -118,6 +132,14 @@ class VisualIntelligenceEngine:
                 "error": base.get("error") or "OpenCV could not read the image.",
                 "error_code": base.get("error_code"),
                 "preprocessing": base.get("preprocessing"),
+                "asset_role": role,
+                "classification": {
+                    "status": "skipped",
+                    "error": "Image decoding failed; no content classification ran.",
+                    "labels": [],
+                    "confident_labels": [],
+                    "uncertain_labels": [],
+                },
                 "engine": {
                     "pipeline_version": CV_PIPELINE_VERSION,
                     "device": device_detail["selected"],
@@ -144,6 +166,7 @@ class VisualIntelligenceEngine:
             "preprocessing": base.get("preprocessing"),
             "quality": base["quality"],
             "colors": base["colors"],
+            "asset_role": role,
         }
 
         detection_result: dict[str, Any]
@@ -166,6 +189,41 @@ class VisualIntelligenceEngine:
         detections = detection_result.get("detections") or []
         evidence["spatial"] = spatial.build(
             detections, geometry["width"], geometry["height"], depth=depth.status()
+        )
+
+        if not CV_CLASSIFICATION_ENABLED:
+            evidence["classification"] = {
+                "status": "disabled",
+                "note": "Content classification is disabled by configuration.",
+                "labels": [],
+                "confident_labels": [],
+                "uncertain_labels": [],
+            }
+        elif _expired(deadline):
+            evidence["classification"] = {
+                **_timed_out(deadline, "content classification"),
+                "labels": [],
+                "confident_labels": [],
+                "uncertain_labels": [],
+            }
+        else:
+            classifier_verified_before = classifier.verified()
+            try:
+                evidence["classification"] = classifier.classify(
+                    image, detection=detection_result
+                )
+            except Exception as exc:  # keep analysis alive if classification breaks
+                evidence["classification"] = {
+                    "status": "failed",
+                    "error": _error(exc),
+                    "labels": [],
+                    "confident_labels": [],
+                    "uncertain_labels": [],
+                }
+            if not classifier_verified_before and classifier.verified():
+                registry.invalidate()
+        evidence["engine"]["modules"]["classification"] = evidence["classification"].get(
+            "status", "failed"
         )
 
         if not SEGMENTATION_ENABLED:

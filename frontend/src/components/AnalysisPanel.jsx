@@ -8,6 +8,37 @@ const ROLE_LABELS = {
   generated: "Version",
 };
 
+const ASSET_ROLE_LABELS = {
+  character_reference: "Character reference",
+  environment_reference: "Environment reference",
+  mastershot: "Mastershot",
+  production_shot: "Production shot",
+  document: "Document",
+  other: "Other",
+  unknown: "Unknown",
+};
+
+const CONTENT_LABELS = {
+  indoor_scene: "indoor",
+  outdoor_scene: "outdoor",
+  architecture: "architecture",
+  no_architecture: "no architecture",
+  landscape: "landscape",
+  no_landscape: "no landscape",
+  photograph: "photograph",
+  illustration: "illustration",
+  daytime: "day",
+  nighttime: "night",
+  person_present: "person present",
+  person_absent: "no person",
+  document: "document",
+  not_document: "not document",
+};
+
+function contentLabel(key) {
+  return CONTENT_LABELS[key] ?? String(key).replaceAll("_", " ");
+}
+
 const STATUS_STYLE = {
   ready: "border-sage/40 text-sage",
   failed: "border-ember/45 text-ember",
@@ -43,6 +74,13 @@ function EvidenceFacts({ evidence }) {
   const flags = evidence?.quality?.flags ?? [];
   const counts = evidence?.detections?.counts;
   const ocrText = evidence?.ocr?.text?.trim();
+  const role = evidence?.asset_role;
+  const classification = evidence?.classification;
+  const confident = classification?.confident_labels ?? [];
+  const uncertain = classification?.uncertain_labels ?? [];
+  const people = classification?.person;
+  const contentStatus = classification?.status;
+  const modelId = classification?.model?.id ? ` · ${classification.model.id}` : "";
 
   return (
     <div className="mt-2 space-y-1">
@@ -61,6 +99,34 @@ function EvidenceFacts({ evidence }) {
           </span>
         </div>
       ) : null}
+      {factLine(
+        "role",
+        role?.role
+          ? `${ASSET_ROLE_LABELS[role.role] ?? role.role} · ${role.source ?? "metadata"}`
+          : null,
+      )}
+      {factLine(
+        "content",
+        confident.length
+          ? `${confident.map(contentLabel).join(", ")}${modelId}`
+          : contentStatus && contentStatus !== "ok"
+            ? contentStatus
+            : confident.length === 0 && classification
+              ? `uncertain${modelId}`
+              : null,
+      )}
+      {factLine(
+        "uncertain",
+        uncertain.length ? uncertain.map(contentLabel).join(", ") : null,
+      )}
+      {factLine(
+        "people",
+        people?.count !== null && people?.count !== undefined
+          ? `${people.count} (${people.count_source})`
+          : people?.presence === "uncertain"
+            ? "presence uncertain"
+            : null,
+      )}
       {factLine(
         "quality",
         flags.length
@@ -153,8 +219,9 @@ export default function AnalysisPanel({ sessionId, assets, disabled }) {
         </span>
       </div>
       <p className="text-[10.5px] leading-relaxed text-muted/70">
-        Measured on-device: sharpness, color palette, objects, text and faces. No API key
-        needed. These measurements never establish character identity.
+        Measured on-device: sharpness, color palette, objects, text and faces. The asset role
+        comes from your upload category; visual content labels are measured locally from the
+        image. No API key needed. These measurements never identify characters.
       </p>
 
       {error ? <p className="text-[11px] leading-relaxed text-ember/90">{error}</p> : null}

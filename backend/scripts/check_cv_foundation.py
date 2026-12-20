@@ -22,6 +22,7 @@ except Exception:  # pragma: no cover
     cv2 = None
 
 from app.config import (
+    CV_CLASSIFICATION_MIN_CONFIDENCE,
     CV_DETECTION_CONFIDENCE,
     CV_INFERENCE_IMAGE_SIZE,
     CV_PIPELINE_VERSION,
@@ -43,7 +44,7 @@ ALLOWED_MODULE_STATUS = {
     "failed",
     "disabled",
 }
-LEGACY_MODULES = {"opencv", "yolo", "segmentation", "ocr", "mediapipe", "depth"}
+LEGACY_MODULES = {"opencv", "yolo", "segmentation", "classification", "ocr", "mediapipe", "depth"}
 DETAIL_FIELDS = {
     "id",
     "name",
@@ -215,7 +216,7 @@ def registry_checks(runner: Runner) -> None:
     details = status.get("module_details") or {}
 
     runner.check(
-        "legacy health contract keeps the six module keys",
+        "legacy health contract keeps every module key",
         set(legacy) == LEGACY_MODULES,
         str(sorted(legacy)),
     )
@@ -275,21 +276,25 @@ def registry_checks(runner: Runner) -> None:
 
     capabilities = status.get("capabilities") or {}
     runner.check(
-        "capabilities declare the M1 foundation",
+        "capabilities declare validation, preprocessing and classification",
         capabilities.get("validation", {}).get("implemented") is True
-        and capabilities.get("preprocessing", {}).get("implemented") is True,
+        and capabilities.get("preprocessing", {}).get("implemented") is True
+        and capabilities.get("classification", {}).get("implemented") is True
+        and capabilities.get("classification", {}).get("asset_role", {}).get("implemented")
+        is True,
     )
     runner.check(
         "unimplemented capabilities are explicit",
-        capabilities.get("classification", {}).get("implemented") is False
-        and capabilities.get("embeddings", {}).get("implemented") is False,
+        capabilities.get("embeddings", {}).get("implemented") is False
+        and capabilities.get("tracking", {}).get("implemented") is False,
     )
     runner.check(
         "processing configuration is exposed",
         status["preprocessing"]["max_dimension"] > 0
         and status["preprocessing"]["timeout_seconds"] == CV_PROCESSING_TIMEOUT_SECONDS
         and status["preprocessing"]["inference_image_size"] == CV_INFERENCE_IMAGE_SIZE
-        and status["preprocessing"]["confidence"]["detection"] == CV_DETECTION_CONFIDENCE,
+        and status["preprocessing"]["confidence"]["detection"] == CV_DETECTION_CONFIDENCE
+        and status["preprocessing"]["confidence"]["classification_min"] == CV_CLASSIFICATION_MIN_CONFIDENCE,
     )
 
 

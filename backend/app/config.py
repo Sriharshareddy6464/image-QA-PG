@@ -90,6 +90,26 @@ CV_PROCESSING_TIMEOUT_SECONDS = max(
     5.0, float(os.getenv("CV_PROCESSING_TIMEOUT_SECONDS", "120"))
 )
 
+# Visual-intelligence content classification (M2). Asset-role classification
+# is metadata-only and has no toggle; content classification is optional and
+# falls back to deterministic OpenCV measurements when the model is absent.
+CV_CLASSIFICATION_ENABLED = os.getenv("CV_CLASSIFICATION_ENABLED", "true").strip().lower() not in {
+    "0",
+    "false",
+    "no",
+}
+CV_CLASSIFIER_DIR = Path(os.getenv("CV_CLASSIFIER_DIR", str(CV_MODEL_DIR / "clip")))
+CV_CLASSIFICATION_MIN_CONFIDENCE = min(
+    0.99, max(0.5, float(os.getenv("CV_CLASSIFICATION_MIN_CONFIDENCE", "0.65")))
+)
+CV_CLASSIFICATION_MODEL_ID = (
+    os.getenv("CV_CLASSIFICATION_MODEL_ID", "clip-vit-base-patch32-int8").strip()
+    or "clip-vit-base-patch32-int8"
+)
+CV_CLASSIFICATION_PROMPT_VERSION = (
+    os.getenv("CV_CLASSIFICATION_PROMPT_VERSION", "v1").strip() or "v1"
+)
+
 JOB_QUEUE_KEY = os.getenv("JOB_QUEUE_KEY", "imgqa:jobs")
 JOB_WORKER_ENABLED = os.getenv("JOB_WORKER_ENABLED", "true").strip().lower() not in {
     "0",

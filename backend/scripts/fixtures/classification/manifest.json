@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "description": "Expected visual-content labels for the M2 classification fixtures. 'expected_confident' lists group->label pairs that must be the top label at or above CV_CLASSIFICATION_MIN_CONFIDENCE (0.65). 'forbidden_labels' must never be the confident top label for any group. Other groups are free to be confident or uncertain; the check verifies schema, not guesses.",
+  "images": [
+    {
+      "file": "photo_indoor_living_room.jpg",
+      "expected_confident": {
+        "setting": "indoor_scene",
+        "style": "photograph",
+        "landscape": "no_landscape",
+        "document": "not_document"
+      },
+      "forbidden_labels": ["outdoor_scene", "landscape", "architecture", "document", "person_present"],
+      "expected_person": "absent"
+    },
+    {
+      "file": "photo_architecture_taj_mahal.jpg",
+      "expected_confident": {
+        "architecture": "architecture",
+        "style": "photograph",
+        "time_of_day": "daytime"
+      },
+      "forbidden_labels": ["no_architecture", "landscape", "illustration", "nighttime", "document", "person_present"],
+      "expected_person": "absent"
+    },
+    {
+      "file": "photo_landscape_matterhorn.jpg",
+      "expected_confident": {
+        "setting": "outdoor_scene",
+        "landscape": "landscape",
+        "style": "photograph",
+        "time_of_day": "daytime"
+      },
+      "forbidden_labels": ["indoor_scene", "no_landscape", "illustration", "nighttime", "document", "person_present"],
+      "expected_person": "absent"
+    },
+    {
+      "file": "photo_night_chateau_frontenac.jpg",
+      "expected_confident": {
+        "setting": "outdoor_scene",
+        "architecture": "architecture",
+        "style": "photograph",
+        "time_of_day": "nighttime"
+      },
+      "forbidden_labels": ["indoor_scene", "illustration", "daytime", "document", "person_present"],
+      "expected_person": "absent"
+    },
+    {
+      "file": "photo_person_portrait.jpg",
+      "expected_confident": {
+        "people": "person_present"
+      },
+      "forbidden_labels": ["landscape", "architecture", "document", "person_absent", "nighttime"],
+      "expected_person": "present"
+    },
+    {
+      "file": "illustration_landscape_painting.jpg",
+      "expected_confident": {
+        "style": "illustration",
+        "landscape": "landscape",
+        "setting": "outdoor_scene"
+      },
+      "forbidden_labels": ["photograph", "no_landscape", "indoor_scene", "person_present", "document"],
+      "expected_person": "absent"
+    },
+    {
+      "file": "document_text_page.png",
+      "expected_confident": {
+        "document": "document",
+        "style": "photograph",
+        "landscape": "no_landscape",
+        "architecture": "no_architecture"
+      },
+      "forbidden_labels": ["landscape", "architecture", "outdoor_scene", "person_present"],
+      "expected_person": "absent_or_uncertain"
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+# Optional local classification runtime (M2).
+#
+# The base image ships OpenCV only. Install these and fetch the quantized
+# CLIP ViT-B/32 model to enable visual-content classification:
+#
+#     pip install -r requirements-classifier.txt
+#     python scripts/download_classifier_model.py
+#
+# Without these the classifier module reports "unavailable" and the engine
+# falls back to deterministic OpenCV measurements; no network call is made at
+# inference time.
+
+onnxruntime>=1.19,<1.21
+tokenizers>=0.20,<0.22

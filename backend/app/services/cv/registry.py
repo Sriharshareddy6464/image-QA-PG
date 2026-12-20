@@ -21,6 +21,8 @@ from pathlib import Path
 from typing import Any
 
 from app.config import (
+    CV_CLASSIFICATION_ENABLED,
+    CV_CLASSIFICATION_MODEL_ID,
     CV_MODEL_DIR,
     DEPTH_ESTIMATION_ENABLED,
     MEDIAPIPE_ENABLED,
@@ -30,14 +32,22 @@ from app.config import (
     YOLO_MODEL,
     YOLO_SEG_MODEL,
 )
-from app.services.cv import device, detector, opencv_analyzer, segmentation
+from app.services.cv import classifier, device, detector, opencv_analyzer, segmentation
 
 _CACHE_TTL_SECONDS = 30.0
 _lock = threading.Lock()
 _cache: dict[str, dict[str, Any]] | None = None
 _cached_at = 0.0
 
-MODULE_ORDER = ("opencv", "yolo", "segmentation", "ocr", "mediapipe", "depth")
+MODULE_ORDER = (
+    "opencv",
+    "yolo",
+    "segmentation",
+    "classification",
+    "ocr",
+    "mediapipe",
+    "depth",
+)
 
 
 def _installed(name: str) -> bool:
@@ -234,6 +244,99 @@ def _ultralytics_entry(
             if weights_present
             else "The model loads on first analysis; weights download when missing."
         ),
+    )
+
+
+def _classification_entry() -> dict[str, Any]:
+    if not CV_CLASSIFICATION_ENABLED:
+        return _entry(
+            module_id="classification",
+            name="Visual content classification",
+            task="image_classification",
+            framework="onnxruntime",
+            status="disabled",
+            enabled=False,
+            availability=False,
+            model=CV_CLASSIFICATION_MODEL_ID,
+            device_name="cpu",
+            note="Disabled by configuration; OpenCV evidence only.",
+        )
+    base = classifier.model_dir()
+    version = _version("onnxruntime")
+    missing_packages = [
+        name for name in ("onnxruntime", "tokenizers") if not _installed(name)
+    ]
+    missing_files = classifier.missing_artifacts(base)
+    artifact_path = str(base / classifier.VISION_FILE)
+    if missing_packages or missing_files:
+        reasons = []
+        if missing_packages:
+            reasons.append(f"missing package(s): {', '.join(missing_packages)}")
+        if missing_files:
+            reasons.append(f"missing file(s): {', '.join(missing_files)}")
+        return _entry(
+            module_id="classification",
+            name="Visual content classification",
+            task="image_classification",
+            framework="onnxruntime",
+            status="unavailable",
+            enabled=True,
+            availability=False,
+            model=CV_CLASSIFICATION_MODEL_ID,
+            version=version,
+            device_name="cpu",
+            artifact=artifact_path,
+            error="; ".join(reasons),
+            note=(
+                "Install backend/requirements-classifier.txt and run "
+                "python scripts/download_classifier_model.py to enable CLIP "
+                "classification; deterministic OpenCV fallback stays active."
+            ),
+        )
+    if classifier.loaded() and classifier.verified():
+        return _entry(
+            module_id="classification",
+            name="Visual content classification",
+            task="image_classification",
+            framework="onnxruntime",
+            status="ready",
+            enabled=True,
+            availability=True,
+            model=CV_CLASSIFICATION_MODEL_ID,
+            version=version,
+            device_name="cpu",
+            artifact=artifact_path,
+            note="CLIP model loaded and used for at least one inference.",
+            verified=True,
+        )
+    if classifier.load_error():
+        return _entry(
+            module_id="classification",
+            name="Visual content classification",
+            task="image_classification",
+            framework="onnxruntime",
+            status="failed",
+            enabled=True,
+            availability=True,
+            model=CV_CLASSIFICATION_MODEL_ID,
+            version=version,
+            device_name="cpu",
+            artifact=artifact_path,
+            error=classifier.load_error(),
+        )
+    return _entry(
+        module_id="classification",
+        name="Visual content classification",
+        task="image_classification",
+        framework="onnxruntime",
+        status="available",
+        enabled=True,
+        availability=True,
+        model=CV_CLASSIFICATION_MODEL_ID,
+        version=version,
+        device_name="cpu",
+        artifact=artifact_path,
+        note="Model files present; loads on the first analysis.",
     )
 
 
@@ -443,6 +546,7 @@ def _build() -> dict[str, dict[str, Any]]:
             load_error=segmentation.load_error(),
             device_name=selected,
         ),
+        _classification_entry(),
         _ocr_entry(),
         _mediapipe_entry(),
         _depth_entry(),
