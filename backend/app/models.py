@@ -355,6 +355,109 @@ class BatchJobRow(Base):
     result_json: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
+class DetectionRunRow(Base):
+    """Immutable persisted detection-stage evidence for one processing attempt."""
+
+    __tablename__ = "detection_runs"
+    __table_args__ = (
+        Index("idx_detection_runs_asset", "scope", "asset_id", "seq"),
+        Index("idx_detection_runs_session", "session_id", "asset_id"),
+        Index("idx_detection_runs_batch", "batch_id", "asset_id"),
+        Index("idx_detection_runs_status", "status"),
+        Index(
+            "uq_detection_runs_attempt",
+            "scope",
+            "asset_id",
+            "job_id",
+            "job_attempt",
+            unique=True,
+        ),
+    )
+
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    schema_version: Mapped[str] = mapped_column(String(48), nullable=False)
+    scope: Mapped[str] = mapped_column(String(16), nullable=False)
+    session_id: Mapped[str | None] = mapped_column(
+        String(64), ForeignKey("sessions.id", ondelete="CASCADE"), nullable=True
+    )
+    batch_id: Mapped[str | None] = mapped_column(
+        String(64), ForeignKey("batches.id", ondelete="CASCADE"), nullable=True
+    )
+    asset_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    job_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    job_attempt: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    status: Mapped[str] = mapped_column(String(24), nullable=False)
+    pipeline_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    model_id: Mapped[str] = mapped_column(String(128), nullable=False, default="")
+    model_version: Mapped[str] = mapped_column(String(64), nullable=False, default="")
+    model_name: Mapped[str | None] = mapped_column(Text, nullable=True)
+    artifact_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    device: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    duration_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    counts_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    accounting_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    thresholds_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    preprocessing_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    provenance_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    readiness_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    class_coverage_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    coordinate_space: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    canonical_coordinate_space: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    bbox_format_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    coordinate_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    detection_id_scheme: Mapped[str | None] = mapped_column(Text, nullable=True)
+    identity_scope: Mapped[str | None] = mapped_column(Text, nullable=True)
+    limitations_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    error_code: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[str] = mapped_column(String(40), nullable=False)
+    updated_at: Mapped[str] = mapped_column(String(40), nullable=False)
+
+
+class DetectionObjectRow(Base):
+    """Accepted or filtered detector output belonging to one detection run."""
+
+    __tablename__ = "detection_objects"
+    __table_args__ = (
+        Index("idx_detection_objects_run", "detection_run_id", "decision", "seq"),
+        Index("idx_detection_objects_asset", "asset_id", "decision"),
+        Index(
+            "uq_detection_objects_run_detection",
+            "detection_run_id",
+            "detection_id",
+            unique=True,
+        ),
+    )
+
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    detection_run_id: Mapped[str] = mapped_column(
+        String(64),
+        ForeignKey("detection_runs.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    asset_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    detection_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    class_name: Mapped[str] = mapped_column(String(80), nullable=False)
+    class_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    category_group: Mapped[str] = mapped_column(String(32), nullable=False)
+    confidence: Mapped[float] = mapped_column(Float, nullable=False)
+    decision: Mapped[str] = mapped_column(String(16), nullable=False, default="accepted")
+    filter_reasons_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    bbox_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    bbox_pixels_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    bbox_normalized_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    bbox_source_pixels_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    centroid_source_pixels_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    centroid_normalized_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    area_ratio: Mapped[float | None] = mapped_column(Float, nullable=True)
+    image_width: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    image_height: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[str] = mapped_column(String(40), nullable=False)
+
+
 class BatchPromptRow(Base):
     __tablename__ = "batch_prompt_generations"
     __table_args__ = (

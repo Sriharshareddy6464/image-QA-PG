@@ -80,6 +80,23 @@ export async function retryJob(batchId, jobId) {
   return request(`/api/batches/${batchId}/processing/${jobId}/retry`, { method: "POST" });
 }
 
+export async function getAssetDetections(batchId, assetId, runId) {
+  const query = runId ? `?run_id=${encodeURIComponent(runId)}` : "";
+  return request(`/api/batches/${batchId}/assets/${assetId}/detections${query}`);
+}
+
+export async function listAssetDetectionRuns(batchId, assetId, { limit = 50, offset = 0 } = {}) {
+  return request(
+    `/api/batches/${batchId}/assets/${assetId}/detection-runs?limit=${limit}&offset=${offset}`,
+  );
+}
+
+export async function getAssetDetectionRun(batchId, assetId, runId) {
+  return request(
+    `/api/batches/${batchId}/assets/${assetId}/detection-runs/${encodeURIComponent(runId)}`,
+  );
+}
+
 export async function listScenes(batchId) {
   return request(`/api/batches/${batchId}/scenes`);
 }

@@ -39,6 +39,10 @@ edits images.
 - Local computer vision on query frames (OpenCV quality/palette, pinned local
   YOLOX-Nano ONNX object detection, optional OCR and MediaPipe faces) and a keyless
   reply path built from those measurements
+- Persistent object-detection evidence per asset and run (`detection_runs` /
+  `detection_objects`, M3.3): immutable run history, accepted/filtered separation,
+  Query/Batch read APIs and a compact green/amber detection panel with history
+  selection and a structured detection inspector
 - Durable persistence in **PostgreSQL + pgvector** (SQLAlchemy 2.0 + Alembic), uploaded
   files on disk, **Redis** job queue with a thread-pool fallback
 - One-command stack: `docker compose up --build`
@@ -244,8 +248,11 @@ or written to logs. Never prefix a server secret with `VITE_`.
 | `POST /api/sessions/{id}/images/{asset}/analyze` | Queue a local CV re-analysis (202)  |
 | `GET /api/sessions/{id}/images/{asset}/analysis` | Latest analysis for one asset      |
 | `GET /api/sessions/{id}/analyses`         | Latest analysis per asset                  |
-| `DELETE /api/sessions/{id}/analyses/{asset}` | Remove one stored analysis              |
-| `DELETE /api/sessions/{id}/images/{asset}` | Remove one image                           |
+| `GET /api/sessions/{id}/images/{asset}/detections?run_id=` | Latest or selected detection run with accepted/filtered objects (`/assets/{asset}/detections` alias) |
+| `GET /api/sessions/{id}/images/{asset}/detection-runs` | Detection run history, newest first (`/assets/{asset}/detection-runs` alias) |
+| `GET /api/sessions/{id}/images/{asset}/detection-runs/{run_id}` | One historical or latest detection run (`/assets/{asset}/detection-runs/{run_id}` alias) |
+| `DELETE /api/sessions/{id}/analyses/{asset}` | Remove one stored analysis and its detection history |
+| `DELETE /api/sessions/{id}/images/{asset}` | Remove one image and its detection history  |
 | `DELETE /api/sessions/{id}`               | Delete the session, metadata and its files |
 
 Image roles are `character`, `environment`, `mastershot` and `generated`. Uploads accept
@@ -285,8 +292,11 @@ rejected with a clear error asking for `.xlsx`.
 | `POST /api/batches/{id}/assets`                       | Upload `category`, `kind`, `file`, optional `replaces`, `active` |
 | `GET /api/batches/{id}/assets`                        | List assets with processing status        |
 | `GET /api/batches/{id}/assets/{asset}`                | Download one upload                       |
-| `DELETE /api/batches/{id}/assets/{asset}`             | Remove one asset                          |
+| `DELETE /api/batches/{id}/assets/{asset}`             | Remove one asset and its detection history |
 | `POST /api/batches/{id}/assets/{asset}/activate`      | Make a version active                     |
+| `GET /api/batches/{id}/assets/{asset}/detections?run_id=` | Latest or selected detection run for an image asset |
+| `GET /api/batches/{id}/assets/{asset}/detection-runs` | Detection run history for an asset, newest first |
+| `GET /api/batches/{id}/assets/{asset}/detection-runs/{run_id}` | One historical or latest detection run for an asset |
 | `POST /api/batches/{id}/process`                      | Queue parsing for uploaded assets         |
 | `GET /api/batches/{id}/processing`                    | Job list with status and results          |
 | `GET /api/batches/{id}/processing/{job}`              | One job                                   |
@@ -426,6 +436,14 @@ Deleting a session or project removes its rows via `ON DELETE CASCADE` and its f
 disk. Titles are derived from the first user message, falling back to
 `Untitled Session` / `Untitled Project`; all counts come from real rows.
 
+M3.3 adds `detection_runs` and `detection_objects` (Alembic revision
+`0003_detection_evidence`). Runs are immutable per processing attempt with a unique
+`(scope, asset_id, job_id, job_attempt)` index, parent FKs to sessions/batches with
+cascade, and per-run objects for accepted and filtered detections. Existing session,
+batch, project, analysis and visual-evidence rows are not rewritten; migration is
+additive and inspection-guarded on startup or via `alembic upgrade head`. The SQLite
+database is left untouched.
+
 Legacy SQLite data is migrated with
 `backend/scripts/migrate_sqlite_to_postgres.py` (see above); the SQLite database is left
 untouched.
@@ -450,6 +468,12 @@ untouched.
   confidence/min-size/class/max-detection filtering and candidate accounting, failure
   isolation/recovery, registry/health compatibility and optional HTTP session evidence
   (add `--base-url` to run the HTTP checks).
+- `backend/scripts/check_detection_persistence.py` — M3.3 checks: isolated SQLite
+  migration/schema/indexes/FKs, run/object mapping, ownership, history, idempotency,
+  rollback, concurrency, cleanup/cascade, honest failed/disabled/empty runs and worker
+  Query/Batch isolation/retry; add `--postgres` for the Compose PostgreSQL schema/store
+  checks (FK enforcement, queryable JSON, reconnect) and `--base-url` for live Query/Batch
+  detection APIs, errors, re-analysis history and cleanup.
 - `backend/scripts/check_classification.py` — M2 checks: metadata-only asset-role
   mapping, real CLIP predictions on the seven fixtures in
   `backend/scripts/fixtures/classification/`, confidence/uncertainty gating, person
@@ -568,6 +592,45 @@ evidence stage, documented in `docs/m3-detection-contract.md` (candidate evaluat
   original seven module keys and exposes detector provenance in module details and
   `capabilities.object_detection`.
 
+## Persistent object detection evidence (M3.3)
+
+M3.3 persists M3.2 detection evidence without changing M3.2 field names, thresholds,
+NMS, taxonomy, coordinate semantics or candidate accounting, and without changing legacy
+Query/Batch evidence, chat or prompt behavior. Full schema and examples are in
+`docs/m3-detection-contract.md` §12.
+
+- **Tables:** `detection_runs` (immutable run per attempt: scope/parent/asset/job IDs,
+  status, model/pipeline versions, provenance/readiness/preprocessing, counts,
+  accounting, error/degradation, timestamps) and `detection_objects` (run FK, stable
+  detection ID, decision accepted/filtered, class/group/confidence, analysis-pixel,
+  source-pixel and normalized bboxes, centroid, area ratio, filter reasons). JSON is
+  bounded metadata in Text columns; no images/tensors.
+- **Lifecycle:** Query upload analysis and manual re-analysis persist runs per job (new
+  re-analysis job → new run). Batch image assets persist per asset with the existing job
+  ID/attempt; retry increments the attempt and creates a new run while old runs remain
+  retrievable. The unique attempt index prevents duplicate rows for one attempt, and
+  failed/disabled/empty detection stages are stored honestly (`ok`, `disabled`, `skipped`,
+  `unavailable`, `failed`). Detection failures never block other CV stages or legacy
+  analysis; one failed batch asset does not affect siblings.
+- **APIs:** Query uses `/api/sessions/{id}/images/{asset}/detections`,
+  `.../detection-runs`, `.../detection-runs/{run_id}` (with `/assets/{asset}/...` aliases);
+  Batch uses `/api/batches/{id}/assets/{asset}/detections`, `.../detection-runs`,
+  `.../detection-runs/{run_id}`. `run_id` selects history; ownership/parent mismatches and
+  missing IDs return 404. Empty `ok` runs return 200 with zero counts.
+- **Frontend:** `DetectionEvidence` in Query `AnalysisPanel` (green) and Batch image rows
+  (amber) shows status, model/provenance, accepted/person/other counts, threshold,
+  timestamps, non-ok errors, historical run selector and an expandable structured
+  inspector. No image overlays and no navigation/dashboard redesign.
+- **Migration:** additive Alembic revision `0003_detection_evidence`; applied at startup
+  or via `alembic upgrade head`. Do not reset databases or remove volumes; existing rows
+  and the SQLite file remain intact.
+- **Verification:** `check_detection_persistence.py` direct (isolated SQLite/worker
+  48 PASS), with `--postgres --base-url` against Compose PostgreSQL (130 PASS, 0 FAIL,
+  0 SKIP), plus a real `docker compose restart db` persistence check. Existing
+  M2/M3.2/CV/Query/Batch/Project regressions passed unchanged; frontend build passed and
+  the Query/Batch panels were browser-checked (status/counts/model/history/inspector,
+  green vs amber accents); see `docs/m3-detection-contract.md` §12.5 for exact counts.
+
 ## Analysis pipeline
 
 1. **Stage A — extraction:** character/environment/mastershot references and prompt →
@@ -603,13 +666,13 @@ img-qa/
 │   ├── visual-intelligence-audit.md   M0 audit and roadmap baseline
 │   ├── visual-classification-evaluation.md  M2 candidate comparison and results
 │   ├── object-detection-evaluation.md M3.1 detection candidate evaluation
-│   └── m3-detection-contract.md       M3.2 contract, provenance and verification
+│   └── m3-detection-contract.md       M3.2/M3.3 contract, persistence, APIs and verification
 ├── frontend/               React + Vite + Tailwind, built and served by Nginx
 │   ├── Dockerfile          multi-stage node build -> nginx
 │   ├── nginx.conf          /api/ proxy + SPA fallback
 │   └── src/
 │       ├── components/     SiteHeader, NewSessionControl, ChatComposer, QAReport,
-│       │                   AnalysisPanel, AssetTile, ...
+│       │                   AnalysisPanel, DetectionEvidence, AssetTile, ...
 │       ├── data/           workflow.js, projectFiles.js, batchFiles.js
 │       ├── pages/          Workflow, Dashboard, SessionDetail, ProjectDetail,
 │       │                   BatchDetail, ChatStudio, ProjectStudio, BatchStudio
@@ -630,6 +693,7 @@ img-qa/
         ├── services/       database.py, sessions.py, projects.py, documents.py,
         │                   project_chat.py, chat.py, vision.py, cache.py,
         │                   batches.py, batch_processing.py, batch_chat.py,
+        │                   detection_evidence.py,
         │                   document_intelligence.py, queue.py,
         │                   cv/ (engine, preprocess, device, registry, detector,
         │                   taxonomy, classifier, asset_role, spatial, modules),

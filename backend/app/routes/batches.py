@@ -27,6 +27,12 @@ from app.schemas.batch_schema import (
 )
 from app.services import batch_chat
 from app.services import prompt_engine
+from app.schemas.detection_schema import (
+    DetectionEvidenceResponse,
+    DetectionRunListResponse,
+    evidence_response as _evidence_schema,
+    run_summary as _run_summary,
+)
 from app.services.batches import (
     BatchAsset as AssetRecord,
     BatchCharacter as CharacterRecord,
@@ -435,6 +441,90 @@ async def download_asset(batch_id: str, asset_id: str) -> FileResponse:
     if not path.is_file():
         raise HTTPException(status_code=404, detail="Stored asset is missing on disk.")
     return FileResponse(path, media_type=record.mime_type, filename=record.original_filename)
+
+
+def _owned_asset(batch_id: str, asset_id: str) -> None:
+    _require(batch_id)
+    if store.asset_record(batch_id, asset_id) is None:
+        raise HTTPException(status_code=404, detail="Asset not found in this batch.")
+
+
+def _batch_run(asset_id: str, batch_id: str, run_id: str | None):
+    if run_id:
+        run = store.get_detection_run(
+            run_id, scope="batch", asset_id=asset_id, batch_id=batch_id
+        )
+        if run is None:
+            raise HTTPException(
+                status_code=404, detail="Detection run not found for this asset."
+            )
+        return run
+    run = store.latest_detection_run(scope="batch", asset_id=asset_id, batch_id=batch_id)
+    if run is None:
+        raise HTTPException(
+            status_code=404, detail="No detection evidence for this asset yet."
+        )
+    return run
+
+
+def _batch_evidence(batch_id: str, asset_id: str, run_id: str | None):
+    _owned_asset(batch_id, asset_id)
+    run = _batch_run(asset_id, batch_id, run_id)
+    latest = store.latest_detection_run(scope="batch", asset_id=asset_id, batch_id=batch_id)
+    objects = store.list_detection_objects(run)
+    return _evidence_schema(run, objects, latest_id=latest.id if latest else None)
+
+
+@router.get(
+    "/{batch_id}/assets/{asset_id}/detections",
+    response_model=DetectionEvidenceResponse,
+)
+async def get_asset_detections(
+    batch_id: str,
+    asset_id: str,
+    run_id: str | None = Query(None),
+) -> DetectionEvidenceResponse:
+    return _batch_evidence(batch_id, asset_id, run_id)
+
+
+@router.get(
+    "/{batch_id}/assets/{asset_id}/detection-runs",
+    response_model=DetectionRunListResponse,
+)
+async def list_asset_detection_runs(
+    batch_id: str,
+    asset_id: str,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> DetectionRunListResponse:
+    _owned_asset(batch_id, asset_id)
+    runs, total = store.list_detection_runs(
+        scope="batch",
+        asset_id=asset_id,
+        batch_id=batch_id,
+        limit=limit,
+        offset=offset,
+    )
+    latest = store.latest_detection_run(scope="batch", asset_id=asset_id, batch_id=batch_id)
+    latest_id = latest.id if latest else None
+    return DetectionRunListResponse(
+        scope="batch",
+        batch_id=batch_id,
+        asset_id=asset_id,
+        latest_run_id=latest_id,
+        total=total,
+        items=[_run_summary(run, latest_id=latest_id) for run in runs],
+    )
+
+
+@router.get(
+    "/{batch_id}/assets/{asset_id}/detection-runs/{run_id}",
+    response_model=DetectionEvidenceResponse,
+)
+async def get_asset_detection_run(
+    batch_id: str, asset_id: str, run_id: str
+) -> DetectionEvidenceResponse:
+    return _batch_evidence(batch_id, asset_id, run_id)
 
 
 @router.delete("/{batch_id}/assets/{asset_id}", status_code=204)

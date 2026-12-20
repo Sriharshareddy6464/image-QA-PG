@@ -480,3 +480,248 @@ docker compose exec -T backend sh -c \
   call made).
 - No detection APIs, persistence schema changes, frontend overlays, M3.4/M3.5
   features were implemented in M3.2 by design.
+
+## 12. M3.3 persistent detection evidence, APIs and traceability
+
+M3.3 keeps the M3.2 detector contract above unchanged and adds durable,
+queryable persistence for per-asset detection runs plus read APIs and a compact
+Studio panel. The persisted evidence schema version is
+`m3.3-detection-evidence.v1` (`DETECTION_EVIDENCE_SCHEMA_VERSION`). Detection
+evidence describes visible objects only; it is not character identity, not a
+QA verdict, and missing detections are not proof of absence.
+
+### 12.1 Database structure (Alembic `0003_detection_evidence`)
+
+Two additive tables were added (`backend/app/models.py`, migration
+`backend/alembic/versions/0003_detection_evidence.py`). Both migrations and
+startup schema creation are inspection-guarded and safe on existing PostgreSQL
+databases; no existing table, row or legacy evidence column is rewritten.
+
+`detection_runs` — one immutable run per analysis attempt:
+
+- Identity and ownership: `id` (unique 12-char run ID), `schema_version`,
+  `scope` (`query` or `batch`), `session_id` FK → `sessions.id` ON DELETE
+  CASCADE (query), `batch_id` FK → `batches.id` ON DELETE CASCADE (batch),
+  `asset_id`, `job_id`, `job_attempt`.
+- Run state: `status` (`ok`, `disabled`, `skipped`, `unavailable`, `failed`),
+  `pipeline_version`, `model_id`, `model_version`, `model_name`,
+  `artifact_sha256`, `device`, `duration_ms`, `created_at`, `updated_at`,
+  `error`, `error_code`, `note`.
+- Evidence metadata (JSON stored as Text per project convention): `counts_json`,
+  `accounting_json`, `thresholds_json`, `preprocessing_json`,
+  `provenance_json`, `readiness_json`, `class_coverage_json`, plus coordinate
+  contract fields `coordinate_space`, `canonical_coordinate_space`,
+  `bbox_format_json`, `coordinate_note`, `detection_id_scheme`,
+  `identity_scope`, `limitations_json`.
+- Indexes: `idx_detection_runs_asset (scope, asset_id, seq)`,
+  `idx_detection_runs_session (session_id, asset_id)`,
+  `idx_detection_runs_batch (batch_id, asset_id)`,
+  `idx_detection_runs_status (status)`, and unique
+  `uq_detection_runs_attempt (scope, asset_id, job_id, job_attempt)`.
+  The unique attempt key makes saving the same processing attempt idempotent
+  and prevents accidental duplicate runs on retries.
+
+`detection_objects` — accepted and filtered candidates for one run:
+
+- Identity: `id` (unique 12-char record ID), `detection_run_id` FK →
+  `detection_runs.id` ON DELETE CASCADE, `asset_id`, `detection_id`
+  (detector-generated ID such as `det_0001`), `decision` (`accepted` or
+  `filtered`), `filter_reasons_json`.
+- Detection facts: `class_name`, `class_id`, `category_group`, `confidence`,
+  coordinates `bbox_json`, `bbox_pixels_json` (analysis pixels),
+  `bbox_normalized_json`, `bbox_source_pixels_json` (original image pixels),
+  `centroid_source_pixels_json`, `centroid_normalized_json`, `area_ratio`,
+  `image_width`, `image_height`, `created_at`.
+- Indexes: `idx_detection_objects_run (detection_run_id, decision, seq)`,
+  `idx_detection_objects_asset (asset_id, decision)`, and unique
+  `uq_detection_objects_run_detection (detection_run_id, detection_id)`.
+- No tensors, images or large binary payloads are stored; only bounded JSON
+  metadata and coordinates. On PostgreSQL the Text JSON columns are queryable
+  with `::jsonb` (verified in tests).
+
+### 12.2 Run lifecycle and integration
+
+- **Query (`scope="query"`):** after the existing CV engine analyzes an image in
+  the worker, the detection payload is persisted as a run and objects attached
+  to the session and asset. Existing `asset_analyses` evidence, analysis
+  status/error, prompt, chat and `/analyses` behavior are unchanged. Uploading
+  a replacement asset, deleting one analysis, deleting an image or deleting a
+  session removes the corresponding detection history.
+- **Batch (`scope="batch"`):** every image asset (mastershot or reference
+  images) processed by the queue persists its own run with the batch and asset
+  IDs and the processing job ID/attempt. Non-image assets keep honest empty
+  detection history (no runs). One failed asset records a failed run without
+  corrupting sibling assets; later jobs continue independently. Existing batch
+  jobs, retry, `document_meta`, visual evidence, scenes and prompt behavior are
+  unchanged. Removing/replacing an asset or deleting a batch removes its runs.
+- **Reprocessing and history:** a Query manual re-analysis creates a new job and
+  therefore a new run. A Batch retry reuses the job ID with the next attempt
+  number and creates a new run. Previous runs are never overwritten and remain
+  retrievable newest-first. Running the same job attempt twice returns the
+  existing run (idempotent) instead of inserting duplicates.
+- **Failure and degradation:** detector exception, disabled CV (`disabled`,
+  `cv_disabled`), missing evidence (`failed`, `detection_evidence_missing`) and
+  pre-detection analysis failures (`failed`, `analysis_failed`) are persisted
+  honestly with empty objects and error details — a failed run is never
+  reported as `ok`. When the detector stage raises inside the engine, the other
+  CV stages (quality, colors, classification, etc.) still complete and legacy
+  Query analysis remains usable.
+- **Transactions:** a run and all its objects insert in one transaction with a
+  flush ordering between parent and children; an object insert failure rolls
+  back the whole run. Ownership (`session_id`/`batch_id` vs `asset_id`) is
+  validated in the store inside the same transaction as insert and lookup.
+
+### 12.3 API routes
+
+Query session (canonical existing convention; `/assets/{asset_id}/...` is also
+accepted as an alias for the two detection routes):
+
+| Route | Purpose |
+| --- | --- |
+| `GET /api/sessions/{session_id}/images/{asset_id}/detections?run_id=` | Selected or latest run with accepted detections, filtered candidates, counts, accounting and provenance |
+| `GET /api/sessions/{session_id}/images/{asset_id}/detection-runs?limit=&offset=` | Newest-first run summaries (`is_latest`, `latest_run_id`, `total`) |
+| `GET /api/sessions/{session_id}/images/{asset_id}/detection-runs/{run_id}` | One historical or latest run with its objects |
+
+Aliases: `GET /api/sessions/{session_id}/assets/{asset_id}/detections` and
+`GET /api/sessions/{session_id}/assets/{asset_id}/detection-runs/{run_id}`.
+
+Batch session (exact M3.3 paths):
+
+| Route | Purpose |
+| --- | --- |
+| `GET /api/batches/{batch_id}/assets/{asset_id}/detections?run_id=` | Selected or latest run plus objects and provenance |
+| `GET /api/batches/{batch_id}/assets/{asset_id}/detection-runs?limit=&offset=` | Newest-first run summaries |
+| `GET /api/batches/{batch_id}/assets/{asset_id}/detection-runs/{run_id}` | One run with its objects |
+
+Ownership and errors are consistent across both scopes: missing session/batch,
+asset not in that parent, run ID not belonging to that asset/parent, or no
+evidence yet return 404 with specific messages (`Session not found or expired.`,
+`Batch not found.`, `Image not found in this session.`, `Asset not found in
+this batch.`, `Detection run not found for this image.` / `... for this asset.`,
+`No detection evidence for this image/asset yet.`). Guessed IDs from another
+session, batch or asset are rejected. An `ok` run with zero accepted objects
+returns 200 with `detections: []` and zero counts.
+
+Abbreviated response shape (`...` marks elided values):
+
+```json
+{
+  "schema_version": "m3.3-detection-evidence.v1",
+  "scope": "query",
+  "session_id": "…", "batch_id": null,
+  "asset_id": "…",
+  "selected_run_id": "…", "latest_run_id": "…",
+  "run": {
+    "id": "…", "status": "ok", "pipeline_version": "1.1",
+    "model": "yolox-nano-onnx-0.1.1rc0", "model_id": "yolox-nano-onnx-0.1.1rc0",
+    "model_version": "0.1.1rc0", "artifact_sha256": "…",
+    "job_id": "…", "job_attempt": 1, "duration_ms": 123,
+    "counts": {"total": 4, "person": 3, "candidates": 7, "filtered": 3,
+               "truncated": 0, "by_group": {"person": 3, "other": 1}},
+    "accounting": {"nms_output": 7, "application_accepted": 4,
+                   "application_filtered": 3, "…": "…"},
+    "thresholds": {"acceptance_confidence": 0.25, "…": "…"},
+    "preprocessing": {"…": "…"},
+    "model_provenance": {"id": "yolox-nano-onnx-0.1.1rc0", "sha256": "…", "readiness": "ready", "…": "…"},
+    "readiness": {"status": "ready", "checks": {"…": "…"}},
+    "coordinate_space": "analysis_pixels",
+    "canonical_coordinate_space": "source_image_pixels",
+    "bbox_format": ["x_min", "y_min", "x_max", "y_max"],
+    "created_at": "2026-12-21T…", "updated_at": "2026-12-21T…"
+  },
+  "detections": [
+    {
+      "id": "…", "run_id": "…", "detection_id": "det_0001",
+      "asset_id": "…", "session_id": "…", "batch_id": null,
+      "scope": "query", "schema_version": "m3.3-detection-evidence.v1",
+      "status": "ok", "decision": "accepted",
+      "class": "person", "class_name": "person", "class_id": 0,
+      "category_group": "person", "confidence": 0.87,
+      "bbox": {"x_min": "…", "y_min": "…", "x_max": "…", "y_max": "…"},
+      "bbox_pixels": {"x_min": "…", "y_min": "…", "x_max": "…", "y_max": "…"},
+      "bbox_normalized": {"x_min": 0.4191, "y_min": 0.1068, "x_max": 0.5641, "y_max": 0.9111},
+      "bbox_source_pixels": [643.72, 109.38, 866.48, 932.97],
+      "centroid_source_pixels": [755.1, 521.18],
+      "centroid_normalized": {"x": 0.4916, "y": 0.5090},
+      "area_ratio": 0.1166, "image_width": 1536, "image_height": 1024,
+      "pipeline_version": "1.1", "model_id": "yolox-nano-onnx-0.1.1rc0",
+      "model_version": "0.1.1rc0", "model_name": "YOLOX-Nano ONNX (416x416, COCO-80)",
+      "preprocessing": {"…": "…"}, "model_provenance": {"…": "…"},
+      "readiness": {"…": "…"}, "error": null, "error_code": null,
+      "created_at": "2026-12-21T…"
+    }
+  ],
+  "filtered_detections": []
+}
+```
+
+Run list items contain the run metadata (`id`, `status`, model/pipeline/device,
+`job_id`, `job_attempt`, `counts`, `accounting`, `readiness`, `error`,
+`error_code`, `created_at`, `is_latest`). `detections` returns only accepted
+objects and `filtered_detections` only filtered candidates; each object keeps
+the detector-generated `detection_id`, original `class`/`class_name`, geometry
+and provenance.
+
+### 12.4 Frontend
+
+`frontend/src/components/DetectionEvidence.jsx` is a compact panel embedded in
+the existing Query `AnalysisPanel` (green/`sage` accent) and in Batch image
+asset rows in `BatchStudio` (amber accent). It loads the latest run lazily and
+shows: run status, model ID/name/version, pipeline/device, accepted/person and
+by-group counts, filtered count, acceptance threshold, run timestamp, job
+attempt and error/error code for non-ok runs. When multiple runs exist a
+selector switches to the read-only historical run detail. An expandable
+"Inspect detections" list shows accepted items and filtered candidates with
+detection ID, class/group, confidence, source-pixel bbox, area ratio and filter
+reasons. No overlay is drawn and Studio/Dashboard/session navigation and color
+schemes are unchanged. Non-image batch assets and assets without a run show an
+honest empty state.
+
+### 12.5 Migration and verification
+
+- Migration is additive revision `0003_detection_evidence` (down revision
+  `0002_batch_sessions`). The backend applies `alembic upgrade head` on startup;
+  manual application inside the backend container:
+  ```bash
+  docker compose exec -T backend sh -c \
+    'export DATABASE_URL="postgresql+psycopg://${POSTGRES_USER:-imgqa_user}:${POSTGRES_PASSWORD}@${POSTGRES_HOST:-db}:${POSTGRES_PORT:-5432}/${POSTGRES_DB:-imgqa}"; alembic upgrade head'
+  ```
+  Do not reset/recreate databases or use destructive Docker volume commands;
+  existing rows and the SQLite database remain untouched. Downgrade is an
+  intentional no-op to avoid dropping evidence.
+- Dedicated checks: `backend/scripts/check_detection_persistence.py`
+  (isolated SQLite + worker flows; `--postgres` for real PostgreSQL; `--base-url`
+  for HTTP Query/Batch). Actual results on 2026-12-21 against Compose PostgreSQL:
+  - `python scripts/check_detection_persistence.py` direct: **48 PASS, 0 FAIL,
+    0 SKIP**.
+  - `python scripts/check_detection_persistence.py --postgres --base-url http://127.0.0.1:8000`:
+    **130 PASS, 0 FAIL, 0 SKIP** (covers migration/tables/indexes/FKs, run and
+    object mapping, ownership, hierarchy/history, idempotency, rollback,
+    concurrency, cleanup/cascade, honest failure/disabled/empty runs, PostgreSQL
+    FK enforcement and JSON query, SQLite worker Query/Batch isolation/retry,
+    HTTP Query upload/analyze/re-analyze/history/errors/cleanup and HTTP Batch
+    multi-image/retry/ownership/cleanup). No existing test assertions were
+    modified.
+  - Physical PostgreSQL container restart check: a persisted Query run
+    (`7feb9fc5c6f5`, 4 accepted/3 filtered) remained readable by run ID after
+    `docker compose restart db`, and a post-restart re-analysis created a second
+    run while the first stayed retrievable (cleanup 204).
+  - Existing regressions re-run with no failures: `check_detection.py` direct
+    432 PASS / HTTP 460 PASS; `check_classification.py` direct 111 PASS / HTTP
+    119 PASS; `check_cv_foundation.py` direct 35 PASS / HTTP 39 PASS;
+    `check_cv.py --base-url` 11 PASS + 1 intentional SKIP (optional model reply);
+    `check_batch.py --base-url` 18 PASS; `check_projects.py` SQLite 18 PASS and
+    `--postgres` 18 PASS; legacy `check_persistence.py` 13 PASS.
+  - Frontend `npm run build` passed (54 modules). Browser check against the
+    Vite dev server (`/studio/:id`, `/batches/:id`) with real backend data:
+    the Query panel showed `ok`, YOLOX-Nano/provenance, 4 accepted / 3 person /
+    other 1 / 3 filtered, threshold, timestamp/attempt, green `sage` status,
+    switched the history selector between two runs and expanded the inspector
+    with 4 accepted objects plus 3 filtered candidates; the Batch image panel
+    used the amber border (`rgb(233, 161, 59, 0.45)`) and its inspector listed
+    accepted objects and 3 filtered candidates with `below_threshold`. The test
+    session/batch were deleted (204).
+- Known limits: no bounding-box overlay or image annotation UI; no cross-image
+  tracking/identity; detection run queries are per asset (no cross-asset search
+  endpoint), and historical runs are retained until the asset/session/batch is
+  deleted or replaced.

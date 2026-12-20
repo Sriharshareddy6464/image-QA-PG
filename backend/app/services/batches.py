@@ -13,6 +13,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.config import DATABASE_URL
 from app.models import (
     AssetAnalysisRow,
+    AssetRow,
     BatchAssetRow,
     BatchCharacterRow,
     BatchEnvironmentRow,
@@ -24,8 +25,16 @@ from app.models import (
     BatchSceneRow,
     BatchShotRow,
     BatchVisualEvidenceRow,
+    DetectionObjectRow,
+    DetectionRunRow,
 )
 from app.services import database
+from app.services.detection_evidence import (
+    DetectionObjectRecord,
+    DetectionRunRecord,
+    object_record,
+    run_record,
+)
 
 TITLE_LIMIT = 64
 RUNNING = {"queued", "processing"}
@@ -413,6 +422,34 @@ def _prompt(row: BatchPromptRow) -> BatchPrompt:
     )
 
 
+def _delete_detection_rows(
+    session,
+    *,
+    scope: str | None = None,
+    session_id: str | None = None,
+    batch_id: str | None = None,
+    asset_id: str | None = None,
+    run_id: str | None = None,
+) -> int:
+    statement = select(DetectionRunRow.id)
+    if scope:
+        statement = statement.where(DetectionRunRow.scope == scope)
+    if session_id:
+        statement = statement.where(DetectionRunRow.session_id == session_id)
+    if batch_id:
+        statement = statement.where(DetectionRunRow.batch_id == batch_id)
+    if asset_id:
+        statement = statement.where(DetectionRunRow.asset_id == asset_id)
+    if run_id:
+        statement = statement.where(DetectionRunRow.id == run_id)
+    run_ids = statement.scalar_subquery()
+    session.execute(
+        delete(DetectionObjectRow).where(DetectionObjectRow.detection_run_id.in_(run_ids))
+    )
+    result = session.execute(delete(DetectionRunRow).where(DetectionRunRow.id.in_(run_ids)))
+    return int(result.rowcount or 0)
+
+
 def _analysis(row: AssetAnalysisRow) -> AssetAnalysis:
     return AssetAnalysis(
         id=row.id,
@@ -566,6 +603,7 @@ class BatchStore:
 
     def delete(self, batch_id: str) -> bool:
         with self._lock, self._factory.begin() as session:
+            _delete_detection_rows(session, scope="batch", batch_id=batch_id)
             result = session.execute(delete(BatchRow).where(BatchRow.id == batch_id))
             removed = result.rowcount or 0
         if removed == 0:
@@ -648,6 +686,12 @@ class BatchStore:
         try:
             with self._lock, self._factory.begin() as session:
                 if previous is not None:
+                    _delete_detection_rows(
+                        session,
+                        scope="batch",
+                        batch_id=state.id,
+                        asset_id=previous.id,
+                    )
                     session.execute(
                         delete(BatchAssetRow).where(
                             BatchAssetRow.id == previous.id,
@@ -706,6 +750,9 @@ class BatchStore:
             )
             if not result.rowcount:
                 return False
+            _delete_detection_rows(
+                session, scope="batch", batch_id=state.id, asset_id=asset_id
+            )
             row = session.get(BatchRow, state.id)
             if row is not None:
                 row.updated_at = _iso(moment)
@@ -1223,6 +1270,194 @@ class BatchStore:
                     AssetAnalysisRow.session_id == session_id,
                     AssetAnalysisRow.asset_id == asset_id,
                 )
+            )
+
+    # ----------------------------------------------------- detection evidence
+
+    def save_detection_run(self, prepared: dict) -> DetectionRunRecord:
+        fields = dict(prepared.get("run") or {})
+        objects = list(prepared.get("objects") or [])
+        scope = fields.get("scope")
+        session_id = fields.get("session_id")
+        batch_id = fields.get("batch_id")
+        asset_id = fields.get("asset_id")
+        job_id = fields.get("job_id")
+        job_attempt = fields.get("job_attempt")
+
+        if scope == "query":
+            if not session_id or batch_id is not None:
+                raise ValueError("Query detection runs require session_id and no batch_id.")
+        elif scope == "batch":
+            if not batch_id or session_id is not None:
+                raise ValueError("Batch detection runs require batch_id and no session_id.")
+        else:
+            raise ValueError("Detection run scope must be 'query' or 'batch'.")
+        if not asset_id:
+            raise ValueError("Detection run asset_id is required.")
+
+        with self._lock, self._factory.begin() as session:
+            if scope == "query":
+                owned = session.scalar(
+                    select(AssetRow.id).where(
+                        AssetRow.id == asset_id, AssetRow.session_id == session_id
+                    )
+                )
+                if owned is None:
+                    raise ValueError("Asset does not belong to the specified session.")
+            else:
+                owned = session.scalar(
+                    select(BatchAssetRow.id).where(
+                        BatchAssetRow.id == asset_id, BatchAssetRow.batch_id == batch_id
+                    )
+                )
+                if owned is None:
+                    raise ValueError("Asset does not belong to the specified batch.")
+
+            if job_id is not None and job_attempt is not None:
+                existing = session.scalar(
+                    select(DetectionRunRow).where(
+                        DetectionRunRow.scope == scope,
+                        DetectionRunRow.asset_id == asset_id,
+                        DetectionRunRow.job_id == job_id,
+                        DetectionRunRow.job_attempt == job_attempt,
+                    )
+                )
+                if existing is not None:
+                    if (
+                        existing.session_id != session_id
+                        or existing.batch_id != batch_id
+                    ):
+                        raise ValueError(
+                            "Detection run attempt key belongs to another parent."
+                        )
+                    return run_record(existing)
+
+            row = DetectionRunRow(**fields)
+            session.add(row)
+            session.flush()
+            for item in objects:
+                session.add(DetectionObjectRow(**item))
+            session.flush()
+            return run_record(row)
+
+    def latest_detection_run(
+        self,
+        *,
+        scope: str,
+        asset_id: str,
+        session_id: str | None = None,
+        batch_id: str | None = None,
+    ) -> DetectionRunRecord | None:
+        with self._factory() as session:
+            statement = select(DetectionRunRow).where(
+                DetectionRunRow.scope == scope,
+                DetectionRunRow.asset_id == asset_id,
+            )
+            if scope == "query":
+                statement = statement.where(DetectionRunRow.session_id == session_id)
+            else:
+                statement = statement.where(DetectionRunRow.batch_id == batch_id)
+            row = session.scalar(statement.order_by(DetectionRunRow.seq.desc()).limit(1))
+            return run_record(row) if row else None
+
+    def list_detection_runs(
+        self,
+        *,
+        scope: str,
+        asset_id: str,
+        session_id: str | None = None,
+        batch_id: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> tuple[list[DetectionRunRecord], int]:
+        with self._factory() as session:
+            conditions = [
+                DetectionRunRow.scope == scope,
+                DetectionRunRow.asset_id == asset_id,
+            ]
+            if scope == "query":
+                conditions.append(DetectionRunRow.session_id == session_id)
+            else:
+                conditions.append(DetectionRunRow.batch_id == batch_id)
+            total = (
+                session.scalar(
+                    select(func.count(DetectionRunRow.seq)).where(*conditions)
+                )
+                or 0
+            )
+            rows = session.scalars(
+                select(DetectionRunRow)
+                .where(*conditions)
+                .order_by(DetectionRunRow.seq.desc())
+                .limit(limit)
+                .offset(offset)
+            ).all()
+            return [run_record(row) for row in rows], total
+
+    def get_detection_run(
+        self,
+        run_id: str,
+        *,
+        scope: str,
+        asset_id: str,
+        session_id: str | None = None,
+        batch_id: str | None = None,
+    ) -> DetectionRunRecord | None:
+        with self._factory() as session:
+            conditions = [
+                DetectionRunRow.id == run_id,
+                DetectionRunRow.scope == scope,
+                DetectionRunRow.asset_id == asset_id,
+            ]
+            if scope == "query":
+                conditions.append(DetectionRunRow.session_id == session_id)
+            else:
+                conditions.append(DetectionRunRow.batch_id == batch_id)
+            row = session.scalar(select(DetectionRunRow).where(*conditions))
+            return run_record(row) if row else None
+
+    def list_detection_objects(
+        self,
+        run: DetectionRunRecord | str,
+        *,
+        decision: str | None = None,
+    ) -> list[DetectionObjectRecord]:
+        if isinstance(run, DetectionRunRecord):
+            run_info = run
+        else:
+            with self._factory() as session:
+                row = session.scalar(
+                    select(DetectionRunRow).where(DetectionRunRow.id == run)
+                )
+                if row is None:
+                    return []
+                run_info = run_record(row)
+        with self._factory() as session:
+            statement = select(DetectionObjectRow).where(
+                DetectionObjectRow.detection_run_id == run_info.id
+            )
+            if decision:
+                statement = statement.where(DetectionObjectRow.decision == decision)
+            rows = session.scalars(
+                statement.order_by(DetectionObjectRow.seq.asc())
+            ).all()
+            return [object_record(row, run_info) for row in rows]
+
+    def delete_detection_runs(
+        self,
+        *,
+        scope: str | None = None,
+        session_id: str | None = None,
+        batch_id: str | None = None,
+        asset_id: str | None = None,
+    ) -> int:
+        with self._lock, self._factory.begin() as session:
+            return _delete_detection_rows(
+                session,
+                scope=scope,
+                session_id=session_id,
+                batch_id=batch_id,
+                asset_id=asset_id,
             )
 
     # ------------------------------------------------------------------- jobs

@@ -3,6 +3,7 @@ import time
 from pathlib import Path
 
 from app.config import CV_ENABLED
+from app.services import detection_evidence
 from app.services import document_intelligence as docs
 from app.services import stores
 from app.services.batches import BatchAsset
@@ -30,6 +31,8 @@ def execute_job(job_id: str) -> None:
     if payload is None or payload.get("status") not in {"queued"}:
         return
     store.mark_job_running(job_id)
+    current_job = store.get_job(job_id)
+    payload["attempt"] = current_job.attempts if current_job is not None else 1
     started = time.perf_counter()
     try:
         if payload["scope"] == "query":
@@ -90,6 +93,15 @@ def _run_query_analysis(payload: dict) -> dict:
             "mime_type": getattr(asset, "mime_type", None),
         },
     )
+    _persist_detection_evidence(
+        result,
+        scope="query",
+        session_id=session_id,
+        batch_id=None,
+        asset_id=asset_id,
+        job_id=payload.get("id"),
+        job_attempt=payload.get("attempt"),
+    )
     store.clear_evidence(asset_id=asset_id)
     _persist_evidence(result, batch_id=None, scope="query", asset_id=asset_id)
     status = "ready" if result.get("status") == "ok" else "failed"
@@ -114,6 +126,29 @@ def _analyze(data: bytes, context: dict | None = None) -> dict:
             "engine": {"modules": {}},
         }
     return cv_engine.analyze_image(data, context=context)
+
+
+def _persist_detection_evidence(
+    result: dict,
+    *,
+    scope: str,
+    asset_id: str,
+    session_id: str | None = None,
+    batch_id: str | None = None,
+    job_id: str | None = None,
+    job_attempt: int | None = None,
+):
+    prepared = detection_evidence.prepare_detection_run(
+        result,
+        scope=scope,
+        asset_id=asset_id,
+        session_id=session_id,
+        batch_id=batch_id,
+        job_id=job_id,
+        job_attempt=job_attempt,
+        cv_enabled=CV_ENABLED,
+    )
+    return stores.batch_store.save_detection_run(prepared)
 
 
 def _persist_evidence(result: dict, *, batch_id: str | None, scope: str, asset_id: str) -> None:
@@ -177,7 +212,7 @@ def _run_batch_asset(payload: dict) -> dict:
     store.update_asset_processing(asset.id, status="processing")
 
     if asset.kind in IMAGE_KINDS:
-        return _process_image_asset(batch_id, asset, data)
+        return _process_image_asset(batch_id, asset, data, payload=payload)
     if asset.kind in DOCUMENT_KINDS:
         return _process_document_asset(batch_id, asset, data)
     store.update_asset_processing(
@@ -204,7 +239,13 @@ def _process_document_asset(batch_id: str, asset: BatchAsset, data: bytes) -> di
     return result
 
 
-def _process_image_asset(batch_id: str, asset: BatchAsset, data: bytes) -> dict:
+def _process_image_asset(
+    batch_id: str,
+    asset: BatchAsset,
+    data: bytes,
+    *,
+    payload: dict | None = None,
+) -> dict:
     store = stores.batch_store
     result = _analyze(
         data,
@@ -213,6 +254,15 @@ def _process_image_asset(batch_id: str, asset: BatchAsset, data: bytes) -> dict:
             "category": asset.kind,
             "mime_type": asset.mime_type,
         },
+    )
+    _persist_detection_evidence(
+        result,
+        scope="batch",
+        session_id=None,
+        batch_id=batch_id,
+        asset_id=asset.id,
+        job_id=payload.get("id") if payload else None,
+        job_attempt=payload.get("attempt") if payload else None,
     )
     store.clear_evidence(asset_id=asset.id)
     if result.get("status") == "ok":

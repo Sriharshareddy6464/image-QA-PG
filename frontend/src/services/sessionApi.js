@@ -80,6 +80,23 @@ export async function listAnalyses(sessionId) {
   return request(`/api/sessions/${sessionId}/analyses`);
 }
 
+export async function getImageDetections(sessionId, assetId, runId) {
+  const query = runId ? `?run_id=${encodeURIComponent(runId)}` : "";
+  return request(`/api/sessions/${sessionId}/images/${assetId}/detections${query}`);
+}
+
+export async function listImageDetectionRuns(sessionId, assetId, { limit = 50, offset = 0 } = {}) {
+  return request(
+    `/api/sessions/${sessionId}/images/${assetId}/detection-runs?limit=${limit}&offset=${offset}`,
+  );
+}
+
+export async function getImageDetectionRun(sessionId, assetId, runId) {
+  return request(
+    `/api/sessions/${sessionId}/images/${assetId}/detection-runs/${encodeURIComponent(runId)}`,
+  );
+}
+
 export async function sendMessage(sessionId, message, assetIds = []) {
   return request(`/api/sessions/${sessionId}/messages`, {
     method: "POST",

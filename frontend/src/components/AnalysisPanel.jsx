@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import DetectionEvidence from "./DetectionEvidence";
 import { analyzeImage, listAnalyses } from "../services/sessionApi";
 
 const ROLE_LABELS = {
@@ -251,6 +252,13 @@ export default function AnalysisPanel({ sessionId, assets, disabled }) {
                 </div>
 
                 {evidence ? <EvidenceFacts evidence={evidence} /> : null}
+                <DetectionEvidence
+                  scope="query"
+                  parentId={sessionId}
+                  assetId={asset.id}
+                  accent="sage"
+                  refreshKey={`${analysis?.status ?? "none"}:${analysis?.updated_at ?? ""}`}
+                />
                 {analysis?.status === "failed" ? (
                   <p className="mt-1.5 text-[10.5px] leading-relaxed text-ember/90">
                     {analysis.error ?? "Analysis failed."}

@@ -20,6 +20,12 @@ from app.schemas.chat_schema import (
     SessionReportItem,
     SessionSummary,
 )
+from app.schemas.detection_schema import (
+    DetectionEvidenceResponse,
+    DetectionRunListResponse,
+    evidence_response as _evidence_schema,
+    run_summary,
+)
 from app.services import chat
 from app.services.batches import AssetAnalysis
 from app.services.chat import ChatContextError
@@ -178,6 +184,10 @@ async def add_image(
         data=data,
         replaces=replaces,
     )
+    if replaces:
+        batch_store.delete_detection_runs(
+            scope="query", session_id=state.id, asset_id=replaces
+        )
     if CV_AUTO_ANALYZE_QUERY:
         _queue_analysis(state.id, asset.id)
     return asset
@@ -228,11 +238,118 @@ async def list_analyses(session_id: str) -> AssetAnalysisList:
     )
 
 
+def _owned_image(state: SessionState, asset_id: str) -> None:
+    if store.asset(state, asset_id) is None:
+        raise HTTPException(status_code=404, detail="Image not found in this session.")
+
+
+def _query_run(state: SessionState, asset_id: str, run_id: str | None):
+    if run_id:
+        run = batch_store.get_detection_run(
+            run_id, scope="query", asset_id=asset_id, session_id=state.id
+        )
+        if run is None:
+            raise HTTPException(
+                status_code=404, detail="Detection run not found for this image."
+            )
+        return run
+    run = batch_store.latest_detection_run(
+        scope="query", asset_id=asset_id, session_id=state.id
+    )
+    if run is None:
+        raise HTTPException(
+            status_code=404, detail="No detection evidence for this image yet."
+        )
+    return run
+
+
+def _query_evidence(state: SessionState, asset_id: str, run_id: str | None):
+    _owned_image(state, asset_id)
+    run = _query_run(state, asset_id, run_id)
+    latest = batch_store.latest_detection_run(
+        scope="query", asset_id=asset_id, session_id=state.id
+    )
+    objects = batch_store.list_detection_objects(run)
+    return _evidence_schema(run, objects, latest_id=latest.id if latest else None)
+
+
+@router.get(
+    "/{session_id}/assets/{asset_id}/detections",
+    response_model=DetectionEvidenceResponse,
+    include_in_schema=False,
+)
+@router.get(
+    "/{session_id}/images/{asset_id}/detections",
+    response_model=DetectionEvidenceResponse,
+)
+async def get_image_detections(
+    session_id: str,
+    asset_id: str,
+    run_id: str | None = Query(None),
+) -> DetectionEvidenceResponse:
+    return _query_evidence(_require(session_id), asset_id, run_id)
+
+
+@router.get(
+    "/{session_id}/assets/{asset_id}/detection-runs",
+    response_model=DetectionRunListResponse,
+    include_in_schema=False,
+)
+@router.get(
+    "/{session_id}/images/{asset_id}/detection-runs",
+    response_model=DetectionRunListResponse,
+)
+async def list_image_detection_runs(
+    session_id: str,
+    asset_id: str,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+) -> DetectionRunListResponse:
+    state = _require(session_id)
+    _owned_image(state, asset_id)
+    runs, total = batch_store.list_detection_runs(
+        scope="query",
+        asset_id=asset_id,
+        session_id=state.id,
+        limit=limit,
+        offset=offset,
+    )
+    latest = batch_store.latest_detection_run(
+        scope="query", asset_id=asset_id, session_id=state.id
+    )
+    return DetectionRunListResponse(
+        scope="query",
+        session_id=state.id,
+        asset_id=asset_id,
+        latest_run_id=latest.id if latest else None,
+        total=total,
+        items=[run_summary(run, latest_id=latest.id if latest else None) for run in runs],
+    )
+
+
+@router.get(
+    "/{session_id}/assets/{asset_id}/detection-runs/{run_id}",
+    response_model=DetectionEvidenceResponse,
+    include_in_schema=False,
+)
+@router.get(
+    "/{session_id}/images/{asset_id}/detection-runs/{run_id}",
+    response_model=DetectionEvidenceResponse,
+)
+async def get_image_detection_run(
+    session_id: str, asset_id: str, run_id: str
+) -> DetectionEvidenceResponse:
+    return _query_evidence(_require(session_id), asset_id, run_id)
+
+
 @router.delete("/{session_id}/analyses/{asset_id}", status_code=204)
 async def delete_analysis(session_id: str, asset_id: str) -> Response:
     state = _require(session_id)
     batch_store.delete_asset_analysis(state.id, asset_id)
     batch_store.clear_evidence(asset_id=asset_id)
+    batch_store.delete_detection_runs(
+        scope="query", session_id=state.id, asset_id=asset_id
+    )
     return Response(status_code=204)
 
 
@@ -243,6 +360,9 @@ async def delete_image(session_id: str, asset_id: str) -> Response:
         raise HTTPException(status_code=404, detail="Image not found in this session.")
     batch_store.delete_asset_analysis(state.id, asset_id)
     batch_store.clear_evidence(asset_id=asset_id)
+    batch_store.delete_detection_runs(
+        scope="query", session_id=state.id, asset_id=asset_id
+    )
     return Response(status_code=204)
 
 
@@ -252,5 +372,6 @@ async def delete_session(session_id: str) -> Response:
     for asset in state.assets:
         batch_store.clear_evidence(asset_id=asset.id)
     batch_store.delete_asset_analyses(session_id)
+    batch_store.delete_detection_runs(scope="query", session_id=session_id)
     store.delete(session_id)
     return Response(status_code=204)

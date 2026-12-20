@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import DetectionEvidence from "../components/DetectionEvidence";
 import NewSessionControl from "../components/NewSessionControl";
 import SiteHeader from "../components/SiteHeader";
 import { BATCH_CATEGORIES } from "../data/batchFiles";
@@ -21,6 +22,11 @@ import {
 import { batchStudioRoute, dashboardBatchRoute, navigate, ROUTES } from "../router";
 
 const MAX_BYTES = 25 * 1024 * 1024;
+const IMAGE_KINDS = new Set([
+  "character_reference",
+  "environment_reference",
+  "mastershot_image",
+]);
 
 const STATUS_STYLE = {
   draft: "border-line text-muted",
@@ -140,6 +146,15 @@ function AssetRow({ batchId, asset, uploading, onReplace, onRemove, onActivate }
       </p>
       {asset.error ? (
         <p className="mt-1 text-[10.5px] leading-relaxed text-ember/90">{asset.error}</p>
+      ) : null}
+      {IMAGE_KINDS.has(asset.kind) ? (
+        <DetectionEvidence
+          scope="batch"
+          parentId={batchId}
+          assetId={asset.id}
+          accent="amber"
+          refreshKey={`${asset.processing_status}:${asset.uploaded_at}`}
+        />
       ) : null}
       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
         <a
