@@ -23,16 +23,20 @@ from typing import Any
 from app.config import (
     CV_CLASSIFICATION_ENABLED,
     CV_CLASSIFICATION_MODEL_ID,
+    CV_DETECTION_ENABLED,
+    CV_DETECTION_LICENSE,
+    CV_DETECTION_MODEL_ID,
+    CV_DETECTION_MODEL_VERSION,
+    CV_DETECTION_SHA256,
+    CV_DETECTION_SOURCE,
     CV_MODEL_DIR,
     DEPTH_ESTIMATION_ENABLED,
     MEDIAPIPE_ENABLED,
     OCR_ENABLED,
     SEGMENTATION_ENABLED,
-    YOLO_ENABLED,
-    YOLO_MODEL,
     YOLO_SEG_MODEL,
 )
-from app.services.cv import classifier, device, detector, opencv_analyzer, segmentation
+from app.services.cv import classifier, device, detector, opencv_analyzer, segmentation, taxonomy
 
 _CACHE_TTL_SECONDS = 30.0
 _lock = threading.Lock()
@@ -245,6 +249,70 @@ def _ultralytics_entry(
             else "The model loads on first analysis; weights download when missing."
         ),
     )
+
+
+def _detection_entry() -> dict[str, Any]:
+    if not CV_DETECTION_ENABLED:
+        return _entry(
+            module_id="yolo",
+            name="YOLOX-Nano object detection",
+            task="object_detection",
+            framework="onnxruntime",
+            status="disabled",
+            enabled=False,
+            availability=False,
+            model=CV_DETECTION_MODEL_ID,
+            device_name="cpu",
+            note=(
+                "Disabled by configuration (CV_DETECTION_ENABLED / YOLO_ENABLED); "
+                "detection evidence is empty with status disabled."
+            ),
+        )
+    info = detector.readiness()
+    ready = bool(info.get("ready"))
+    status = info.get("status") or "failed"
+    if ready:
+        note = (
+            "Pinned ONNX artifact verified (size + SHA-256); ONNX Runtime "
+            "initialized; warmup inference succeeded."
+        )
+    elif status == "unavailable":
+        note = (
+            "Pinned detector artifact or ONNX Runtime is unavailable; detection "
+            "is skipped without network downloads."
+        )
+    else:
+        note = "Detector readiness checks failed; see error and checks."
+    entry = _entry(
+        module_id="yolo",
+        name="YOLOX-Nano object detection",
+        task="object_detection",
+        framework="onnxruntime",
+        status=status,
+        enabled=True,
+        availability=bool(info.get("availability")),
+        model=CV_DETECTION_MODEL_ID,
+        version=info.get("runtime_version") or _version("onnxruntime"),
+        device_name="cpu",
+        error=info.get("error"),
+        note=note,
+        artifact=str(detector.artifact_path()),
+        verified=ready,
+    )
+    entry.update(
+        {
+            "model_version": CV_DETECTION_MODEL_VERSION,
+            "license": CV_DETECTION_LICENSE,
+            "source": CV_DETECTION_SOURCE,
+            "sha256": info.get("sha256") or CV_DETECTION_SHA256,
+            "coordinate_space": taxonomy.CANONICAL_COORDINATE_SPACE,
+            "class_coverage": taxonomy.class_coverage(),
+            "identity_scope": taxonomy.IDENTITY_SCOPE,
+            "checks": info.get("checks") or {},
+            "failure_reasons": info.get("failure_reasons") or [],
+        }
+    )
+    return entry
 
 
 def _classification_entry() -> dict[str, Any]:
@@ -526,16 +594,7 @@ def _build() -> dict[str, dict[str, Any]]:
     selected = str(device_info["selected"])
     entries = [
         _opencv_entry(),
-        _ultralytics_entry(
-            module_id="yolo",
-            name="YOLO detection",
-            task="object_detection",
-            enabled=YOLO_ENABLED,
-            model_name=YOLO_MODEL,
-            loaded=detector.loaded(),
-            load_error=detector.load_error(),
-            device_name=selected,
-        ),
+        _detection_entry(),
         _ultralytics_entry(
             module_id="segmentation",
             name="YOLO segmentation",

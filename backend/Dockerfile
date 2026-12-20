@@ -18,8 +18,9 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt ./
+COPY requirements-detection.txt ./
 COPY requirements-classifier.txt ./
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt -r requirements-detection.txt
 
 COPY alembic.ini ./
 COPY alembic ./alembic

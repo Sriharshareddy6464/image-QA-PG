@@ -1,7 +1,8 @@
 # Optional local computer-vision extras for richer evidence.
 #
-# The base image ships OpenCV only. Install these into the backend
-# environment when you want object detection, face landmarks and OCR:
+# The base image ships OpenCV and pinned ONNX Runtime (requirements-detection.txt,
+# used by YOLOX-Nano object detection). Install this file when you also want
+# YOLO instance segmentation, face landmarks and OCR:
 #
 #     pip install -r requirements-cv.txt
 #

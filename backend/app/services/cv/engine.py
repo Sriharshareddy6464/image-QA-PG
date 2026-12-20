@@ -7,6 +7,7 @@ from app.config import (
     CV_CLASSIFICATION_MIN_CONFIDENCE,
     CV_DEVICE,
     CV_DETECTION_CONFIDENCE,
+    CV_DETECTION_ENABLED,
     CV_ENABLED,
     CV_IMAGE_MAX_DIMENSION,
     CV_INFERENCE_IMAGE_SIZE,
@@ -18,9 +19,20 @@ from app.config import (
     OCR_MIN_CONFIDENCE,
     OCR_ENABLED,
     SEGMENTATION_ENABLED,
-    YOLO_ENABLED,
 )
-from app.services.cv import asset_role, classifier, depth, detector, landmarks, ocr, opencv_analyzer, registry, segmentation, spatial
+from app.services.cv import (
+    asset_role,
+    classifier,
+    depth,
+    detector,
+    landmarks,
+    ocr,
+    opencv_analyzer,
+    registry,
+    segmentation,
+    spatial,
+    taxonomy,
+)
 from app.services.cv import device as device_manager
 
 
@@ -64,6 +76,18 @@ class VisualIntelligenceEngine:
                 "implemented": True,
                 "available": modules["yolo"]["availability"],
                 "module": "yolo",
+                "model": {
+                    "id": modules["yolo"].get("model"),
+                    "version": modules["yolo"].get("model_version"),
+                    "framework": modules["yolo"].get("framework"),
+                    "license": modules["yolo"].get("license"),
+                    "source": modules["yolo"].get("source"),
+                    "sha256": modules["yolo"].get("sha256"),
+                },
+                "coordinate_space": taxonomy.CANONICAL_COORDINATE_SPACE,
+                "bbox_format": list(taxonomy.BBOX_FORMAT),
+                "class_coverage": taxonomy.class_coverage(),
+                "identity_scope": taxonomy.IDENTITY_SCOPE,
             },
             "instance_segmentation": {
                 "implemented": True,
@@ -170,19 +194,30 @@ class VisualIntelligenceEngine:
         }
 
         detection_result: dict[str, Any]
-        if not YOLO_ENABLED:
-            detection_result = {"status": "disabled", "detections": []}
+        if not CV_DETECTION_ENABLED:
+            detection_result = detector.empty_result(
+                image, geometry=geometry, status="disabled"
+            )
         elif _expired(deadline):
-            detection_result = _timed_out(deadline, "object detection")
+            timeout = _timed_out(deadline, "object detection")
+            detection_result = detector.empty_result(
+                image,
+                geometry=geometry,
+                status=timeout["status"],
+                error=timeout["error"],
+                error_code="detector_timeout",
+            )
         else:
             try:
-                detection_result = detector.detect(image)
-            except Exception as exc:  # model download/GPU failures are isolated
-                detection_result = {
-                    "status": "failed",
-                    "error": _error(exc),
-                    "detections": [],
-                }
+                detection_result = detector.detect(image, geometry=geometry)
+            except Exception as exc:  # detector failures are isolated to this stage
+                detection_result = detector.empty_result(
+                    image,
+                    geometry=geometry,
+                    status="failed",
+                    error=_error(exc),
+                    error_code="detector_exception",
+                )
         evidence["detections"] = detection_result
         evidence["engine"]["modules"]["yolo"] = detection_result.get("status", "failed")
 

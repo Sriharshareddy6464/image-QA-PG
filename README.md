@@ -36,8 +36,9 @@ edits images.
   detail, prompt generation/copy/download and batch conversation
 - Conversation Studio at `/studio/:sessionId` for query sessions; `/studio` resumes the
   last one. Session ids stay in the URL; `localStorage` only remembers the last opened one
-- Local computer vision on query frames (OpenCV quality/palette, optional YOLO, OCR,
-  MediaPipe faces) and a keyless reply path built from those measurements
+- Local computer vision on query frames (OpenCV quality/palette, pinned local
+  YOLOX-Nano ONNX object detection, optional OCR and MediaPipe faces) and a keyless
+  reply path built from those measurements
 - Durable persistence in **PostgreSQL + pgvector** (SQLAlchemy 2.0 + Alembic), uploaded
   files on disk, **Redis** job queue with a thread-pool fallback
 - One-command stack: `docker compose up --build`
@@ -192,17 +193,29 @@ Compose reads the root `.env`; the backend also reads `backend/.env`.
 | `DOC_CONTEXT_CHAR_CAP`   | `16000`                              | Document context budget per turn     |
 | `DOC_EXCERPT_CHAR_CAP`   | `4000`                               | Per-document excerpt cap             |
 | `CV_ENABLED`             | `true`                               | Master switch for local CV evidence  |
-| `CV_DEVICE`              | `auto`                               | `cpu`, `cuda` or `auto` for YOLO     |
+| `CV_DEVICE`              | `auto`                               | `cpu`, `cuda` or `auto` for resolved device |
 | `CV_AUTO_ANALYZE_QUERY`  | `true`                               | Analyze query uploads on arrival     |
 | `CV_IMAGE_MAX_DIMENSION` | `2048`                               | Downscale before CV measurements     |
-| `CV_PIPELINE_VERSION`    | `1.0`                                | Recorded on every analysis run       |
+| `CV_PIPELINE_VERSION`    | `1.1`                                | Recorded on every analysis run       |
 | `CV_MODEL_DIR`           | `.data/models`                       | Preferred location for local weights |
-| `CV_DETECTION_CONFIDENCE` | `0.25`                              | YOLO detection threshold             |
+| `CV_DETECTION_ENABLED`   | `true`                               | Pinned YOLOX-Nano ONNX detection stage |
+| `YOLO_ENABLED`           | `true`                               | Legacy alias; `false` also disables detection |
+| `CV_DETECTION_CONFIDENCE` | `0.25`                              | Detection acceptance threshold       |
+| `CV_DETECTION_CANDIDATE_FLOOR` | `0.05`                         | Candidate floor before NMS (clamped to acceptance) |
+| `CV_DETECTION_MIN_SIZE_PX` | `16`                               | Minimum box side in original pixels  |
+| `CV_DETECTION_NMS_IOU`   | `0.45`                               | Class-aware NMS IoU threshold        |
+| `CV_DETECTION_MAX_DETECTIONS` | `80`                            | Accepted detection cap; overflow reported as truncated |
+| `CV_DETECTION_CLASSES`   | empty                                | Optional allowlist; prefix `-`/`!` for denylist |
+| `CV_DETECTION_MODEL_ID`  | `yolox-nano-onnx-0.1.1rc0`           | Detector model identifier            |
+| `CV_DETECTION_MODEL_VERSION` | `0.1.1rc0`                       | Detector model version               |
+| `CV_DETECTION_MODEL_DIR` | `CV_MODEL_DIR/detection`             | Pinned artifact directory            |
+| `CV_DETECTION_ARTIFACT`  | `yolox_nano.onnx`                    | Pinned artifact filename (no inference-time download) |
+| `CV_DETECTION_SHA256`    | pinned YOLOX-Nano SHA-256            | Expected artifact checksum           |
+| `CV_DETECTION_LICENSE`   | `Apache-2.0`                         | Repository license (see provenance caveat) |
+| `CV_DETECTION_SOURCE`    | pinned YOLOX `0.1.1rc0` release URL  | Recorded artifact source             |
 | `CV_SEGMENTATION_CONFIDENCE` | `0.25`                           | YOLO segmentation threshold          |
-| `CV_INFERENCE_IMAGE_SIZE` | `960`                               | Inference image size for YOLO        |
+| `CV_INFERENCE_IMAGE_SIZE` | `960`                               | Legacy setting retained for compatibility |
 | `CV_PROCESSING_TIMEOUT_SECONDS` | `120`                          | Deadline before optional modules are skipped |
-| `YOLO_ENABLED`           | `true`                               | Object detection when installed      |
-| `YOLO_MODEL`             | `yolov8n.pt`                         | YOLO weights (downloaded on first use) |
 | `OCR_ENABLED`            | `true`                               | Text extraction when installed       |
 | `MEDIAPIPE_ENABLED`      | `true`                               | Face landmarks when installed        |
 | `SEGMENTATION_ENABLED`   | `false`                              | Person segmentation when installed   |
@@ -322,7 +335,7 @@ structured processing never needs an API key.
   "job_queue": { "mode": "redis", "depth": 0 },
   "computer_vision": {
     "enabled": true,
-    "pipeline_version": "1.0",
+    "pipeline_version": "1.1",
     "device": "auto",
     "device_detail": {
       "selected": "cpu",
@@ -332,11 +345,12 @@ structured processing never needs an API key.
     },
     "modules": {
       "opencv": "ready",
-      "yolo": "unavailable",
+      "yolo": "ready",
       "segmentation": "disabled",
       "ocr": "unavailable",
       "mediapipe": "unavailable",
-      "depth": "disabled"
+      "depth": "disabled",
+      "classification": "ready"
     },
     "module_details": {
       "opencv": {
@@ -345,6 +359,17 @@ structured processing never needs an API key.
         "device": "cpu",
         "verified": true,
         "error": null
+      },
+      "yolo": {
+        "status": "ready",
+        "model": "yolox-nano-onnx-0.1.1rc0",
+        "model_version": "0.1.1rc0",
+        "framework": "onnxruntime",
+        "framework_version": "1.20.1",
+        "license": "Apache-2.0",
+        "sha256": "c789161e…18a0b7d",
+        "verified": true,
+        "failure_reasons": []
       }
     }
   }
@@ -354,21 +379,27 @@ structured processing never needs an API key.
 `status` is `degraded` when a `SELECT 1` against the database fails. `ai_configured`
 reports configuration only, not live provider reachability. `job_queue.mode` is `redis`
 when a ping succeeds and `local` otherwise (thread-pool fallback). CV modules report
-`ready`, `unavailable` (package missing), `disabled` or `failed`; the base image ships
-OpenCV, while YOLO/OCR/MediaPipe need `requirements-cv.txt`.
+`ready`, `unavailable` (package or artifact missing), `disabled` or `failed`; the base
+image ships OpenCV and ONNX Runtime, while OCR, MediaPipe and segmentation need
+`requirements-cv.txt`. The YOLOX-Nano artifact is provisioned explicitly and never
+downloaded at inference time.
 
 `computer_vision` keeps the original `modules` string map and adds detail alongside it
-(`module_details` is abbreviated above; it always contains all seven modules):
+(`module_details` is abbreviated above; it always contains all seven modules plus
+classification details):
 
 - `module_details.<id>` — `status` (`available`, `ready`, `loading`, `unavailable`,
   `failed`, `disabled`), `installed`, `availability`, `model`, `version`, `device`,
-  `error`, `note`, `verified`. Only OpenCV is smoke-tested during health; YOLO reports
-  `available` until a model is actually loaded, and OCR reports `ready` only after the
-  tesseract binary answers a version check. The tesseract binary is installed in the
-  image, but `pytesseract` is optional, so OCR stays `unavailable` until
-  `requirements-cv.txt` is installed. `classification` reports `ready` only after the
-  local CLIP model performed at least one inference; it stays `unavailable` until
-  `requirements-classifier.txt` and `scripts/download_classifier_model.py` are run.
+  `error`, `note`, `verified`. OpenCV is smoke-tested, and the `yolo` entry reports
+  `ready` only after artifact existence, size and SHA-256 checks, ONNX Runtime import,
+  session/shape initialization and a warmup inference all pass; it also exposes model
+  provenance, coordinate space, class coverage, identity scope and failure reasons.
+  OCR reports `ready` only after the tesseract binary answers a version check. The
+  tesseract binary is installed in the image, but `pytesseract` is optional, so OCR
+  stays `unavailable` until `requirements-cv.txt` is installed. `classification`
+  reports `ready` only after the local CLIP model performed at least one inference; it
+  stays `unavailable` until `requirements-classifier.txt` and
+  `scripts/download_classifier_model.py` are run.
 - `device_detail` — the real selection behind `CV_DEVICE`: `selected` (`cpu` or a GPU
   index), `cuda_available`, `cuda_runtime`, device names and a fallback reason. CUDA is
   used only when torch reports a working runtime; otherwise the engine runs on CPU.
@@ -413,6 +444,12 @@ untouched.
   services: valid/large/corrupt/empty preprocessing, source-byte immutability,
   coordinate mapping, engine provenance, registry honesty, device CPU fallback and
   the extended health payload (add `--base-url` to check a live backend).
+- `backend/scripts/check_detection.py` — M3.2 checks with real local YOLOX-Nano
+  inference: artifact/runtime/warmup readiness, taxonomy, fixture pipeline runs,
+  original-pixel/EXIF/downscale coordinate mapping, deterministic IDs/order,
+  confidence/min-size/class/max-detection filtering and candidate accounting, failure
+  isolation/recovery, registry/health compatibility and optional HTTP session evidence
+  (add `--base-url` to run the HTTP checks).
 - `backend/scripts/check_classification.py` — M2 checks: metadata-only asset-role
   mapping, real CLIP predictions on the seven fixtures in
   `backend/scripts/fixtures/classification/`, confidence/uncertainty gating, person
@@ -472,9 +509,10 @@ M2 adds two independent layers, documented with benchmark measurements in
   observable visual content (indoor/outdoor, architecture, landscape,
   photograph/illustration, day/night, person presence, document page). Per-group
   confidences below `CV_CLASSIFICATION_MIN_CONFIDENCE` stay marked uncertain; person
-  count is only taken from YOLO detections when available. When the model or packages
-  are missing, deterministic OpenCV measurements return a `partial` result with zero
-  confident labels and the pipeline continues.
+  count is taken only from accepted object-detection person boxes when the detection
+  stage is `ok`. When the model or packages are missing, deterministic OpenCV
+  measurements return a `partial` result with zero confident labels and the pipeline
+  continues.
 
 Engine evidence keeps `asset_role` and `classification` as separate sections, and chat
 evidence/replies present the role (from upload metadata) separately from measured visual
@@ -498,6 +536,38 @@ Segmentation artifacts, geometry, tracking, embeddings and visual comparison rem
 future milestones; the health `capabilities` map reports them as planned rather than
 implying they exist.
 
+## Object detection (M3.2)
+
+M3.2 adds the pinned local **YOLOX-Nano ONNX** detector as a separate `detections`
+evidence stage, documented in `docs/m3-detection-contract.md` (candidate evaluation in
+`docs/object-detection-evaluation.md`):
+
+- No inference-time downloads: readiness requires the pinned artifact at
+  `CV_DETECTION_MODEL_DIR/yolox_nano.onnx` to exist with the expected size and SHA-256,
+  then ONNX Runtime import, session/shape initialization and warmup inference to pass.
+  Failures degrade to structured `unavailable`/`failed` evidence while the rest of the
+  CV pipeline continues.
+- Provision the artifact explicitly (it is stored under bind-mounted `.data/models`):
+  ```bash
+  docker compose exec -T backend sh -c \
+    'export PYTHONPATH=/app && python scripts/download_detection_model.py --selected'
+  ```
+- `detections` preserves legacy `model`, `threshold`, `coordinate_space`,
+  `analysis_size`, `bbox_pixels` in analysis pixels and `counts.total/person`, and adds
+  model provenance (version, runtime, SHA-256, license/source and license caveat),
+  canonical original-image `bbox_source_pixels` and normalized coordinates mapped
+  through `services/cv/preprocess.py`, deterministic `det_0001…` IDs/order,
+  `filtered_detections`, candidate/NMS/application accounting with preserved
+  `filter_reasons`, COCO-80 taxonomy groups and explicit `door`/`window`/`building`
+  unsupported coverage.
+- Person detection is generic bounding boxes only: no character identity, face
+  recognition, names or tracking. Small/distant/blurry/occluded objects can be missed;
+  missing detections are not proof of absence. Segmentation, depth, tracking and
+  embeddings remain out of scope.
+- `CV_PIPELINE_VERSION` is `1.1`; `/api/health` remains backward compatible with the
+  original seven module keys and exposes detector provenance in module details and
+  `capabilities.object_detection`.
+
 ## Analysis pipeline
 
 1. **Stage A — extraction:** character/environment/mastershot references and prompt →
@@ -506,11 +576,13 @@ implying they exist.
    correction strategy and corrected prompt, constrained by a Gemini `responseSchema`.
 3. **Query conversation:** one request per turn carrying labeled images and recent history.
 4. **Local CV (query):** OpenCV measures sharpness, exposure, contrast, edge density,
-   orientation and a k-means palette; optional YOLO detections, OCR and MediaPipe faces
-   add evidence. Preprocessing records original dimensions and scale, missing modules
-   stay explicit and modules past the processing deadline are marked skipped. Results
-   are stored per asset and re-runnable. Without an API key the reply is composed
-   locally from these facts and names its limits.
+   orientation and a k-means palette; pinned local YOLOX-Nano ONNX object detection
+   adds bounding boxes with original-image coordinates, accounting and filter reasons;
+   optional OCR and MediaPipe faces add evidence. Preprocessing records original
+   dimensions and scale, missing modules/artifacts stay explicit and modules past the
+   processing deadline are marked skipped. Results are stored per asset and re-runnable.
+   Without an API key the reply is composed locally from these facts and names its
+   limits.
 5. **Project chat:** one request per turn carrying labeled document excerpts within a
    character budget, with explicit truncation disclosure and untrusted-content rules.
 6. **Batch pipeline:** hybrid document parsing (screenplay, structured scripts, shot
@@ -529,7 +601,9 @@ img-qa/
 ├── .env.example            Compose settings (placeholders only)
 ├── docs/
 │   ├── visual-intelligence-audit.md   M0 audit and roadmap baseline
-│   └── visual-classification-evaluation.md  M2 candidate comparison and results
+│   ├── visual-classification-evaluation.md  M2 candidate comparison and results
+│   ├── object-detection-evaluation.md M3.1 detection candidate evaluation
+│   └── m3-detection-contract.md       M3.2 contract, provenance and verification
 ├── frontend/               React + Vite + Tailwind, built and served by Nginx
 │   ├── Dockerfile          multi-stage node build -> nginx
 │   ├── nginx.conf          /api/ proxy + SPA fallback
@@ -544,8 +618,9 @@ img-qa/
 │                           /batches/*
 └── backend/                FastAPI
     ├── Dockerfile          non-root Python image, startup migrations, CV system libs
-    ├── requirements-cv.txt optional YOLO / MediaPipe / OCR extras
-    ├── requirements-classifier.txt optional local CLIP (onnxruntime + tokenizers)
+    ├── requirements-cv.txt optional OCR / MediaPipe / segmentation extras
+    ├── requirements-classifier.txt optional local CLIP (tokenizers)
+    ├── requirements-detection.txt pinned ONNX Runtime for local YOLOX-Nano detection
     ├── alembic/            versioned schema migrations
     ├── scripts/            migration, project/batch/CV/foundation checks, smoke tests
     └── app/
@@ -556,7 +631,8 @@ img-qa/
         │                   project_chat.py, chat.py, vision.py, cache.py,
         │                   batches.py, batch_processing.py, batch_chat.py,
         │                   document_intelligence.py, queue.py,
-        │                   cv/ (engine, preprocess, device, registry, modules),
+        │                   cv/ (engine, preprocess, device, registry, detector,
+        │                   taxonomy, classifier, asset_role, spatial, modules),
         │                   prompt_engine/
         └── prompts/        qa_instructions.txt, chat_instructions.txt,
                             project_chat_instructions.txt

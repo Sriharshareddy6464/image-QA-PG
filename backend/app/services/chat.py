@@ -198,7 +198,12 @@ def _local_reply(state: SessionState, chosen: list[ImageAsset], labels: dict[str
             facts.append("palette " + ", ".join(str(item.get("hex")) for item in colors[:4]))
         if counts and detection_ok:
             facts.append(
-                "objects " + ", ".join(f"{key} {value}" for key, value in sorted(counts.items()))
+                "objects "
+                + ", ".join(
+                    f"{key} {counts[key]}"
+                    for key in ("total", "person")
+                    if isinstance(counts.get(key), int)
+                )
             )
         if ocr_text:
             facts.append(f"text “{ocr_text[:160]}”")

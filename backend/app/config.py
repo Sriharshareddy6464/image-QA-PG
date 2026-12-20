@@ -55,7 +55,13 @@ CV_AUTO_ANALYZE_QUERY = os.getenv("CV_AUTO_ANALYZE_QUERY", "true").strip().lower
     "no",
 }
 OCR_ENABLED = os.getenv("OCR_ENABLED", "true").strip().lower() not in {"0", "false", "no"}
-YOLO_ENABLED = os.getenv("YOLO_ENABLED", "true").strip().lower() not in {"0", "false", "no"}
+_LEGACY_YOLO_ENABLED = os.getenv("YOLO_ENABLED", "true").strip().lower()
+CV_DETECTION_ENABLED = (
+    os.getenv("CV_DETECTION_ENABLED", _LEGACY_YOLO_ENABLED).strip().lower()
+    not in {"0", "false", "no"}
+)
+# Compatibility alias: YOLO_ENABLED=false still disables object detection.
+YOLO_ENABLED = CV_DETECTION_ENABLED
 SEGMENTATION_ENABLED = os.getenv("SEGMENTATION_ENABLED", "false").strip().lower() not in {
     "0",
     "false",
@@ -71,16 +77,86 @@ DEPTH_ESTIMATION_ENABLED = os.getenv("DEPTH_ESTIMATION_ENABLED", "false").strip(
     "true",
     "yes",
 }
-YOLO_MODEL = os.getenv("YOLO_MODEL", "yolov8n.pt").strip() or "yolov8n.pt"
 YOLO_SEG_MODEL = os.getenv("YOLO_SEG_MODEL", "yolov8n-seg.pt").strip() or "yolov8n-seg.pt"
 OCR_MIN_CONFIDENCE = float(os.getenv("OCR_MIN_CONFIDENCE", "0.5"))
 CV_ANALYSIS_CACHE_TTL_SECONDS = int(os.getenv("CV_ANALYSIS_CACHE_TTL_SECONDS", "86400"))
 
-# Visual-intelligence foundation (M1).
-CV_PIPELINE_VERSION = os.getenv("CV_PIPELINE_VERSION", "1.0").strip() or "1.0"
+# Visual-intelligence foundation (M1) and object detection contract (M3.2).
+CV_PIPELINE_VERSION = os.getenv("CV_PIPELINE_VERSION", "1.1").strip() or "1.1"
 CV_MODEL_DIR = Path(os.getenv("CV_MODEL_DIR", str(DATA_DIR / "models")))
 CV_DETECTION_CONFIDENCE = min(
     0.99, max(0.01, float(os.getenv("CV_DETECTION_CONFIDENCE", "0.25")))
+)
+CV_DETECTION_MODEL_ID = (
+    os.getenv("CV_DETECTION_MODEL_ID", "yolox-nano-onnx-0.1.1rc0").strip()
+    or "yolox-nano-onnx-0.1.1rc0"
+)
+CV_DETECTION_MODEL_VERSION = (
+    os.getenv("CV_DETECTION_MODEL_VERSION", "0.1.1rc0").strip() or "0.1.1rc0"
+)
+CV_DETECTION_MODEL_DIR = Path(
+    os.getenv("CV_DETECTION_MODEL_DIR", str(CV_MODEL_DIR / "detection"))
+)
+CV_DETECTION_ARTIFACT = (
+    os.getenv("CV_DETECTION_ARTIFACT", "yolox_nano.onnx").strip() or "yolox_nano.onnx"
+)
+CV_DETECTION_SHA256 = (
+    os.getenv(
+        "CV_DETECTION_SHA256",
+        "c789161ed43c8269fcd4e67c67eeeb4e80c622da2eb296a20bc6007bd18a0b7d",
+    ).strip()
+    or "c789161ed43c8269fcd4e67c67eeeb4e80c622da2eb296a20bc6007bd18a0b7d"
+).lower()
+CV_DETECTION_ARTIFACT_SIZE_BYTES = 3659407
+CV_DETECTION_LICENSE = (
+    os.getenv("CV_DETECTION_LICENSE", "Apache-2.0").strip() or "Apache-2.0"
+)
+CV_DETECTION_LICENSE_NOTE = (
+    "Megvii-BaseDetection/YOLOX repository is Apache-2.0; release asset 0.1.1rc0 "
+    "has no separate LICENSE file — verify exact weight provenance before commercial deployment."
+)
+CV_DETECTION_SOURCE = (
+    os.getenv(
+        "CV_DETECTION_SOURCE",
+        "https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_nano.onnx",
+    ).strip()
+    or "https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_nano.onnx"
+)
+CV_DETECTION_CANDIDATE_FLOOR = min(
+    CV_DETECTION_CONFIDENCE,
+    max(0.001, float(os.getenv("CV_DETECTION_CANDIDATE_FLOOR", "0.05"))),
+)
+CV_DETECTION_MIN_SIZE_PX = max(0, int(os.getenv("CV_DETECTION_MIN_SIZE_PX", "16")))
+CV_DETECTION_NMS_IOU = min(
+    0.95, max(0.05, float(os.getenv("CV_DETECTION_NMS_IOU", "0.45")))
+)
+CV_DETECTION_MAX_DETECTIONS = max(1, int(os.getenv("CV_DETECTION_MAX_DETECTIONS", "80")))
+CV_DETECTION_CLASSES_RAW = os.getenv("CV_DETECTION_CLASSES", "").strip()
+
+
+def _parse_detection_classes(raw: str) -> tuple[list[str], list[str]]:
+    allowlist: list[str] = []
+    denylist: list[str] = []
+    for token in raw.split(","):
+        value = token.strip().lower()
+        if not value:
+            continue
+        if value[0] in {"-", "!"}:
+            name = value[1:].strip()
+            if name:
+                denylist.append(name)
+        else:
+            allowlist.append(value)
+    return sorted(set(allowlist)), sorted(set(denylist))
+
+
+CV_DETECTION_CLASSES, CV_DETECTION_CLASS_DENYLIST = _parse_detection_classes(
+    CV_DETECTION_CLASSES_RAW
+)
+# Legacy Ultralytics config name retained for configuration compatibility only.
+# The M3.2 detector uses the pinned local ONNX artifact and never auto-downloads.
+YOLO_MODEL = (
+    os.getenv("YOLO_MODEL", CV_DETECTION_ARTIFACT).strip() or CV_DETECTION_ARTIFACT
 )
 CV_SEGMENTATION_CONFIDENCE = min(
     0.99, max(0.01, float(os.getenv("CV_SEGMENTATION_CONFIDENCE", "0.25")))

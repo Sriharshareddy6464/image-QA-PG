@@ -33,6 +33,7 @@ def build(detections: list[dict], width: int, height: int, *, depth: dict | None
         regions.append(
             {
                 "detection_index": index,
+                "detection_id": detection.get("detection_id"),
                 "class": detection.get("class"),
                 "confidence": detection.get("confidence"),
                 "bbox": bbox,

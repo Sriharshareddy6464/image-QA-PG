@@ -1,7 +1,8 @@
 # Optional local classification runtime (M2).
 #
-# The base image ships OpenCV only. Install these and fetch the quantized
-# CLIP ViT-B/32 model to enable visual-content classification:
+# The base image ships OpenCV and onnxruntime (requirements-detection.txt).
+# Install these and fetch the quantized CLIP ViT-B/32 model to enable
+# visual-content classification:
 #
 #     pip install -r requirements-classifier.txt
 #     python scripts/download_classifier_model.py

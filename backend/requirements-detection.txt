@@ -1,0 +1,9 @@
+# Local ONNX Runtime for pinned object detection (M3.2) and optional ONNX
+# classifiers. The base backend image installs this file; model weights are
+# never bundled and are provisioned explicitly:
+#
+#     python scripts/download_detection_model.py --selected
+#
+# Inference must never download weights. Without onnxruntime the detector
+# reports structured "unavailable" evidence and the rest of CV continues.
+onnxruntime==1.20.1
