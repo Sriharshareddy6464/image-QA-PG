@@ -1,0 +1,441 @@
+{
+  "version": 1,
+  "fixture_set_version": "m3.1-detection-eval-v1",
+  "description": "Production-style detection evaluation fixtures for M3.1 candidate comparison. The eight prod_* images were generated for this evaluation; the seven legacy images reuse the M2 classification fixtures. This is a small, internally annotated smoke/production-style set: it is suitable for candidate comparison and regression checks only, not for claims of general detection accuracy.",
+  "bbox_space": "normalized_xyxy",
+  "bbox_order": ["x_min", "y_min", "x_max", "y_max"],
+  "evaluation_thresholds": {
+    "acceptance_confidence": 0.25,
+    "candidate_floor": 0.05,
+    "nms_iou": 0.45,
+    "min_size_px": 16,
+    "max_detections": 80,
+    "match_iou": 0.5
+  },
+  "supported_classes_note": "Evaluation metrics cover the 80 COCO detection classes (raw class names retained). 'door', 'window' and 'building' are not supported by any evaluated candidate's COCO-80 taxonomy and are recorded as unsupported/application-filtered rather than mapped to unrelated classes.",
+  "unsupported_classes": ["door", "window", "building"],
+  "annotation_methodology": {
+    "annotator": "single evaluator (not independent double annotation)",
+    "method": "Expected boxes were manually estimated from 5% and 10% grid overlays of each image. Boxes cover the visible extent of each annotated instance, including clipped or occluded regions, not an inferred full body.",
+    "small_object_precision": "Boxes for distant sub-50 px figures are approximate (about +/-0.005 normalized per edge).",
+    "object_coverage": "Prominent instances of supported COCO classes are annotated for scored production fixtures. Very small or ambiguous background instances may be omitted; predictions on omitted instances count as false positives. Legacy fixtures are included only when confidently scorable; two dense/ambiguous legacy scenes are qualitative-only.",
+    "semantics": "Annotations describe image regions only. They do not establish character identity, complete visibility, full-body visibility, absence of occlusion, or a definitive unique-character count. In particular, the character-sheet fixture shows repeated figures of one fictional character in separate panels.",
+    "date": "2026-12-20"
+  },
+  "fixtures": [
+    {
+      "id": "prod_multi_person_group",
+      "file": "prod_multi_person_group.jpg",
+      "split": "production_style_generated",
+      "width": 1536,
+      "height": 1024,
+      "scored": true,
+      "tags": ["multi_person", "full_body", "studio", "indoor_environment"],
+      "provenance": {
+        "origin": "ImageGen synthetic generation for this repository's evaluation",
+        "generated_date": "2026-12-20",
+        "generator_original_file": "vibe_images/prod_multi_person_group_1797770739343_e3dff196.png",
+        "conversion": "Converted to JPEG quality 92, no crop or resize (1536x1024).",
+        "third_party_source": false,
+        "license": "Internal evaluation fixture generated for this repository; no third-party source imagery."
+      },
+      "prompt_summary": "Studio full-body group photo of three adults in blue, green and red jackets against a plain gray wall and floor.",
+      "expected_objects": [
+        {"id": "p1", "class": "person", "category_group": "person", "bbox_norm": [0.095, 0.05, 0.28, 0.91]},
+        {"id": "p2", "class": "person", "category_group": "person", "bbox_norm": [0.42, 0.115, 0.575, 0.92]},
+        {"id": "p3", "class": "person", "category_group": "person", "bbox_norm": [0.715, 0.05, 0.91, 0.915]}
+      ],
+      "notes": "Clean full-body multi-person composition."
+    },
+    {
+      "id": "prod_ots_composition",
+      "file": "prod_ots_composition.jpg",
+      "split": "production_style_generated",
+      "width": 1536,
+      "height": 1024,
+      "scored": true,
+      "tags": ["ots_over_the_shoulder", "clipped_subject", "multi_person", "indoor_environment", "small_background_object"],
+      "provenance": {
+        "origin": "ImageGen synthetic generation for this repository's evaluation",
+        "generated_date": "2026-12-20",
+        "generator_original_file": "vibe_images/prod_ots_composition_1797770773041_8f621d87.png",
+        "conversion": "Converted to JPEG quality 92, no crop or resize (1536x1024).",
+        "third_party_source": false,
+        "license": "Internal evaluation fixture generated for this repository; no third-party source imagery."
+      },
+      "prompt_summary": "Warm interior over-the-shoulder composition: foreground person's back of head and shoulder cropped by frame left/bottom, facing a woman on the right.",
+      "expected_objects": [
+        {
+          "id": "p_fg",
+          "class": "person",
+          "category_group": "person",
+          "bbox_norm": [0.0, 0.0, 0.55, 1.0],
+          "attributes": {
+            "clipped": true,
+            "clipped_edges": ["left", "top", "bottom"],
+            "visible_region_note": "Back of head and shoulder only; foreground OTS occlusion of lower/left body by frame."
+          }
+        },
+        {
+          "id": "p_facing",
+          "class": "person",
+          "category_group": "person",
+          "bbox_norm": [0.525, 0.05, 0.94, 1.0],
+          "attributes": {
+            "clipped": true,
+            "clipped_edges": ["bottom"],
+            "visible_region_note": "Head, torso and arms visible; lower body extends below frame."
+          }
+        },
+        {
+          "id": "plant_sill",
+          "class": "potted plant",
+          "category_group": "other",
+          "bbox_norm": [0.435, 0.43, 0.555, 0.54],
+          "attributes": {"small_background_object": true}
+        }
+      ],
+      "notes": "Tests clipped/over-the-shoulder boxes and a small background potted plant."
+    },
+    {
+      "id": "prod_occluded_person",
+      "file": "prod_occluded_person.jpg",
+      "split": "production_style_generated",
+      "width": 1536,
+      "height": 1024,
+      "scored": true,
+      "tags": ["occluded_person", "partial_body", "multi_person", "indoor_environment"],
+      "provenance": {
+        "origin": "ImageGen synthetic generation for this repository's evaluation",
+        "generated_date": "2026-12-20",
+        "generator_original_file": "vibe_images/prod_occluded_person_1797770794211_8dddcd41.png",
+        "conversion": "Converted to JPEG quality 92, no crop or resize (1536x1024).",
+        "third_party_source": false,
+        "license": "Internal evaluation fixture generated for this repository; no third-party source imagery."
+      },
+      "prompt_summary": "Warehouse with crates and shelving: a man on the left visible from head to hands behind a foreground crate, and a woman on the right visible head/shoulders behind a counter and shelf.",
+      "expected_objects": [
+        {
+          "id": "p_left",
+          "class": "person",
+          "category_group": "person",
+          "bbox_norm": [0.065, 0.09, 0.30, 0.64],
+          "attributes": {
+            "occluded": true,
+            "occlusion_note": "Lower body occluded by foreground crate.",
+            "visible_region_note": "Head, torso, arms and hands visible only; not a full-body visibility claim."
+          }
+        },
+        {
+          "id": "p_right",
+          "class": "person",
+          "category_group": "person",
+          "bbox_norm": [0.785, 0.22, 0.925, 0.48],
+          "attributes": {
+            "occluded": true,
+            "occlusion_note": "Lower body and parts of torso occluded by counter/shelving.",
+            "visible_region_note": "Head/shoulders visible only; not a full-body visibility claim."
+          }
+        }
+      ],
+      "notes": "Tests partially occluded people with boxes covering only visible extents."
+    },
+    {
+      "id": "prod_wide_shot_distant_people",
+      "file": "prod_wide_shot_distant_people.jpg",
+      "split": "production_style_generated",
+      "width": 1792,
+      "height": 1024,
+      "scored": true,
+      "tags": ["wide_shot", "small_distant_people", "small_distant_objects", "outdoor_environment", "non_square_16_9_style"],
+      "provenance": {
+        "origin": "ImageGen synthetic generation for this repository's evaluation",
+        "generated_date": "2026-12-20",
+        "generator_original_file": "vibe_images/prod_wide_shot_distant_people_1797770823809_826ea3fd.png",
+        "conversion": "Converted to JPEG quality 92, no crop or resize (1792x1024).",
+        "third_party_source": false,
+        "license": "Internal evaluation fixture generated for this repository; no third-party source imagery."
+      },
+      "prompt_summary": "Wide desert-road sunset landscape with two tiny distant people left of the road, a tiny car, a small walking person to the right and a larger foreground figure lower right.",
+      "expected_objects": [
+        {
+          "id": "p_far_1",
+          "class": "person",
+          "category_group": "person",
+          "bbox_norm": [0.267, 0.605, 0.275, 0.648],
+          "attributes": {"small_distant": true, "visible_region_note": "Tiny distant figure; box approximate."}
+        },
+        {
+          "id": "p_far_2",
+          "class": "person",
+          "category_group": "person",
+          "bbox_norm": [0.279, 0.605, 0.287, 0.648],
+          "attributes": {"small_distant": true, "visible_region_note": "Tiny distant figure; box approximate."}
+        },
+        {
+          "id": "car_far",
+          "class": "car",
+          "category_group": "vehicle",
+          "bbox_norm": [0.315, 0.627, 0.368, 0.668],
+          "attributes": {"small_distant": true}
+        },
+        {
+          "id": "p_mid",
+          "class": "person",
+          "category_group": "person",
+          "bbox_norm": [0.676, 0.603, 0.690, 0.652],
+          "attributes": {"small_distant": true}
+        },
+        {
+          "id": "p_foreground",
+          "class": "person",
+          "category_group": "person",
+          "bbox_norm": [0.823, 0.725, 0.854, 0.864],
+          "attributes": {"small_distant": false}
+        }
+      ],
+      "notes": "Wide 1792x1024 composition exercising small/distant people and a small distant car. Boxes for sub-50 px figures are approximate."
+    },
+    {
+      "id": "prod_character_sheet_panel",
+      "file": "prod_character_sheet_panel.jpg",
+      "split": "production_style_generated",
+      "width": 1536,
+      "height": 1024,
+      "scored": true,
+      "tags": ["character_sheet_panel", "multi_person", "full_body", "studio", "repeated_figure", "indoor_environment"],
+      "provenance": {
+        "origin": "ImageGen synthetic generation for this repository's evaluation",
+        "generated_date": "2026-12-20",
+        "generator_original_file": "vibe_images/prod_character_sheet_panel_1797770872855_d17c975b.png",
+        "conversion": "Converted to JPEG quality 92, no crop or resize (1536x1024).",
+        "third_party_source": false,
+        "license": "Internal evaluation fixture generated for this repository; no third-party source imagery."
+      },
+      "prompt_summary": "Four side-by-side full-body turnaround panels of the same fictional adult in a teal jacket on an off-white studio background, with no text.",
+      "expected_objects": [
+        {"id": "panel_1", "class": "person", "category_group": "person", "bbox_norm": [0.03, 0.025, 0.22, 0.945]},
+        {"id": "panel_2", "class": "person", "category_group": "person", "bbox_norm": [0.29, 0.025, 0.46, 0.955]},
+        {"id": "panel_3", "class": "person", "category_group": "person", "bbox_norm": [0.57, 0.025, 0.685, 0.955]},
+        {"id": "panel_4", "class": "person", "category_group": "person", "bbox_norm": [0.79, 0.025, 0.97, 0.955]}
+      ],
+      "notes": "Repeated figures of one fictional character in a character-sheet layout. Four visible person regions are annotated; this is not a claim about unique character count, full-body visibility or identity. Detector count of four person boxes must never be presented as identity recognition."
+    },
+    {
+      "id": "prod_photoreal_cgi_still",
+      "file": "prod_photoreal_cgi_still.jpg",
+      "split": "production_style_generated",
+      "width": 1536,
+      "height": 1024,
+      "scored": true,
+      "tags": ["photoreal_cgi", "rain", "vehicle", "outdoor_environment"],
+      "provenance": {
+        "origin": "ImageGen synthetic generation for this repository's evaluation",
+        "generated_date": "2026-12-20",
+        "generator_original_file": "vibe_images/prod_photoreal_cgi_still_1797770898192_a185e930.png",
+        "conversion": "Converted to JPEG quality 92, no crop or resize (1536x1024).",
+        "third_party_source": false,
+        "license": "Internal evaluation fixture generated for this repository; no third-party source imagery."
+      },
+      "prompt_summary": "Photorealistic CGI look: person in a yellow raincoat on the left and a blue compact car on the right on a rainy city street.",
+      "expected_objects": [
+        {"id": "person_raincoat", "class": "person", "category_group": "person", "bbox_norm": [0.18, 0.175, 0.32, 0.845]},
+        {"id": "car_blue", "class": "car", "category_group": "vehicle", "bbox_norm": [0.40, 0.345, 0.98, 0.78]}
+      ],
+      "notes": "Photorealistic CGI rendering rather than camera photography."
+    },
+    {
+      "id": "prod_indoor_environment",
+      "file": "prod_indoor_environment.jpg",
+      "split": "production_style_generated",
+      "width": 1536,
+      "height": 1024,
+      "scored": true,
+      "tags": ["indoor_environment", "furniture", "no_people", "potted_plants"],
+      "provenance": {
+        "origin": "ImageGen synthetic generation for this repository's evaluation",
+        "generated_date": "2026-12-20",
+        "generator_original_file": "vibe_images/prod_indoor_environment_1797770927721_93f041ac.png",
+        "conversion": "Converted to JPEG quality 92, no crop or resize (1536x1024).",
+        "third_party_source": false,
+        "license": "Internal evaluation fixture generated for this repository; no third-party source imagery."
+      },
+      "prompt_summary": "Living-room set with no people: gray three-seat sofa, two wooden armchairs, wooden dining table in the foreground with two foreground dining chairs, plants, shelving and a window.",
+      "expected_objects": [
+        {"id": "couch_main", "class": "couch", "category_group": "furniture", "bbox_norm": [0.27, 0.31, 0.70, 0.535]},
+        {"id": "chair_left", "class": "chair", "category_group": "furniture", "bbox_norm": [0.055, 0.345, 0.255, 0.665]},
+        {"id": "chair_right", "class": "chair", "category_group": "furniture", "bbox_norm": [0.75, 0.35, 0.96, 0.655]},
+        {"id": "table_dining", "class": "dining table", "category_group": "furniture", "bbox_norm": [0.19, 0.515, 0.81, 0.985]},
+        {"id": "chair_front_left", "class": "chair", "category_group": "furniture", "bbox_norm": [0.295, 0.635, 0.49, 0.995]},
+        {"id": "chair_front_right", "class": "chair", "category_group": "furniture", "bbox_norm": [0.515, 0.635, 0.71, 0.995]},
+        {"id": "plant_shelf_left", "class": "potted plant", "category_group": "other", "bbox_norm": [0.0, 0.03, 0.075, 0.30]},
+        {"id": "plant_large_left", "class": "potted plant", "category_group": "other", "bbox_norm": [0.10, 0.155, 0.235, 0.365]},
+        {"id": "plant_centerpiece", "class": "potted plant", "category_group": "other", "bbox_norm": [0.445, 0.42, 0.555, 0.55]},
+        {"id": "plant_tall_right", "class": "potted plant", "category_group": "other", "bbox_norm": [0.655, 0.065, 0.80, 0.43]},
+        {"id": "plant_small_right", "class": "potted plant", "category_group": "other", "bbox_norm": [0.775, 0.345, 0.855, 0.43]}
+      ],
+      "notes": "Indoor furniture/object composition with no people. Multiple potted plants annotated to avoid treating plausible true positives as false positives."
+    },
+    {
+      "id": "prod_outdoor_environment",
+      "file": "prod_outdoor_environment.jpg",
+      "split": "production_style_generated",
+      "width": 1536,
+      "height": 1024,
+      "scored": true,
+      "tags": ["outdoor_environment", "vehicle", "animal", "bicycle", "boundary_touch", "building_unsupported"],
+      "provenance": {
+        "origin": "ImageGen synthetic generation for this repository's evaluation",
+        "generated_date": "2026-12-20",
+        "generator_original_file": "vibe_images/prod_outdoor_environment_1797770964476_26f2628f.png",
+        "conversion": "Converted to JPEG quality 92, no crop or resize (1536x1024).",
+        "third_party_source": false,
+        "license": "Internal evaluation fixture generated for this repository; no third-party source imagery."
+      },
+      "prompt_summary": "Cobblestone street with no people: red compact car at left edge, brown dog in the center, black bicycle on the right, brick buildings.",
+      "expected_objects": [
+        {
+          "id": "car_red",
+          "class": "car",
+          "category_group": "vehicle",
+          "bbox_norm": [0.0, 0.28, 0.365, 0.60],
+          "attributes": {"clipped": true, "boundary_touch": true, "clipped_edges": ["left"], "visible_region_note": "Front-left of car at/near frame boundary; box starts at x=0."}
+        },
+        {"id": "dog_brown", "class": "dog", "category_group": "animal", "bbox_norm": [0.405, 0.478, 0.642, 0.84]},
+        {"id": "bicycle_black", "class": "bicycle", "category_group": "vehicle", "bbox_norm": [0.795, 0.295, 0.995, 0.755]}
+      ],
+      "notes": "Outdoor street scene. Buildings are visible but building/door/window classes are unsupported by the candidate taxonomies."
+    },
+    {
+      "id": "legacy_portrait_person",
+      "file": "../classification/photo_person_portrait.jpg",
+      "split": "legacy_m2",
+      "width": 425,
+      "height": 640,
+      "scored": true,
+      "tags": ["portrait", "close_up", "multi_person_negative", "clipped_subject", "legacy"],
+      "provenance": {
+        "origin": "M2 classification fixture; see ../classification/SOURCES.md",
+        "author": "Dmitry Makeev",
+        "license": "CC BY-SA 4.0",
+        "source": "https://upload.wikimedia.org/wikipedia/commons/9/92/Russia._portrait_of_a_woman_with_dark_hair.jpg"
+      },
+      "expected_objects": [
+        {
+          "id": "p_closeup",
+          "class": "person",
+          "category_group": "person",
+          "bbox_norm": [0.0, 0.075, 1.0, 1.0],
+          "attributes": {
+            "clipped": true,
+            "clipped_edges": ["left", "right", "bottom"],
+            "visible_region_note": "Close-up head/shoulders portrait; visible clothing reaches the left, right and bottom frame edges. Box covers visible person extent."
+          }
+        }
+      ],
+      "notes": "Portrait-orientation legacy fixture with a close-up person; tests non-landscape coordinate handling and conservative clipped annotation."
+    },
+    {
+      "id": "legacy_document_text_page",
+      "file": "../classification/document_text_page.png",
+      "split": "legacy_m2",
+      "width": 760,
+      "height": 1000,
+      "scored": true,
+      "tags": ["negative", "document", "portrait", "legacy"],
+      "provenance": {
+        "origin": "Synthetic OpenCV-rendered M2 classification fixture; see ../classification/SOURCES.md",
+        "license": "Repository fixture; generated locally; no third-party source"
+      },
+      "expected_objects": [],
+      "notes": "Text document negative; expected no supported objects."
+    },
+    {
+      "id": "legacy_illustration_painting",
+      "file": "../classification/illustration_landscape_painting.jpg",
+      "split": "legacy_m2",
+      "width": 640,
+      "height": 419,
+      "scored": true,
+      "tags": ["negative", "illustration", "landscape", "legacy"],
+      "provenance": {
+        "origin": "M2 classification fixture; see ../classification/SOURCES.md",
+        "author": "Lars Hertervig (1830-1902), Stavanger kunstmuseum",
+        "license": "Public domain",
+        "source": "https://upload.wikimedia.org/wikipedia/commons/d/d2/Lars_Hertervig_-_Landskap_-_Stavanger_kunstmuseum_-_SG.0296.jpg"
+      },
+      "expected_objects": [],
+      "notes": "Painted landscape negative; expected no supported COCO objects."
+    },
+    {
+      "id": "legacy_taj_mahal",
+      "file": "../classification/photo_architecture_taj_mahal.jpg",
+      "split": "legacy_m2",
+      "width": 640,
+      "height": 443,
+      "scored": true,
+      "tags": ["negative_supported_classes", "architecture", "building_unsupported", "legacy"],
+      "provenance": {
+        "origin": "M2 classification fixture; see ../classification/SOURCES.md",
+        "author": "Yann; edited by King of Hearts",
+        "license": "CC BY-SA 3.0",
+        "source": "https://upload.wikimedia.org/wikipedia/commons/7/74/Taj_Mahal%2C_Agra%2C_India_edit2.jpg"
+      },
+      "expected_objects": [],
+      "notes": "Architecture negative for supported COCO-80 classes. Building, doors and windows are visible but are unsupported classes and must not be mapped from unrelated labels."
+    },
+    {
+      "id": "legacy_matterhorn",
+      "file": "../classification/photo_landscape_matterhorn.jpg",
+      "split": "legacy_m2",
+      "width": 640,
+      "height": 480,
+      "scored": true,
+      "tags": ["negative", "landscape", "legacy"],
+      "provenance": {
+        "origin": "M2 classification fixture; see ../classification/SOURCES.md",
+        "author": "Haw777",
+        "license": "CC0",
+        "source": "https://commons.wikimedia.org/wiki/File:Matterhorn_2026-07-13.jpg"
+      },
+      "expected_objects": [],
+      "notes": "Alpine landscape negative; expected no supported objects."
+    },
+    {
+      "id": "legacy_living_room_showroom",
+      "file": "../classification/photo_indoor_living_room.jpg",
+      "split": "legacy_m2",
+      "width": 640,
+      "height": 427,
+      "scored": false,
+      "scoring_exclusion_reason": "Dense furniture-showroom scene that was not exhaustively annotated for detection in M3.1; reported qualitatively, not scored for precision/recall.",
+      "tags": ["qualitative_only", "indoor_environment", "furniture", "legacy"],
+      "provenance": {
+        "origin": "M2 classification fixture; see ../classification/SOURCES.md",
+        "author": "Vyacheslav Argenberg",
+        "license": "CC BY 4.0",
+        "source": "https://upload.wikimedia.org/wikipedia/commons/0/02/IKEA_store%2C_Interior_design%2C_Living_room%2C_Rostov-on-Don%2C_Russia.jpg"
+      },
+      "expected_objects": [],
+      "notes": "Qualitative-only legacy fixture; detections are reported but excluded from precision/recall."
+    },
+    {
+      "id": "legacy_chateau_night",
+      "file": "../classification/photo_night_chateau_frontenac.jpg",
+      "split": "legacy_m2",
+      "width": 640,
+      "height": 410,
+      "scored": false,
+      "scoring_exclusion_reason": "Night architecture scene that was not exhaustively annotated for detection in M3.1; reported qualitatively, not scored for precision/recall.",
+      "tags": ["qualitative_only", "outdoor_environment", "night", "architecture", "building_unsupported", "legacy"],
+      "provenance": {
+        "origin": "M2 classification fixture; see ../classification/SOURCES.md",
+        "author": "Wikimedia Commons contributor (CC0)",
+        "license": "CC0",
+        "source": "https://commons.wikimedia.org/wiki/File:Chateau_Frontenac_illuminated_at_night_in_Quebec_City.jpg"
+      },
+      "expected_objects": [],
+      "notes": "Qualitative-only legacy fixture; detections are reported but excluded from precision/recall."
+    }
+  ]
+}
