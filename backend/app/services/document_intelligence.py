@@ -10,8 +10,13 @@ import json
 import re
 from pathlib import Path
 
-SCENE_HEADING = re.compile(r"^\s*(INT\.?|EXT\.?|INT\./EXT\.?|I/E)[\s.\-]+(.+)$", re.I)
-SCENE_NUMBER = re.compile(r"^\s*(\d{1,4})(?:[.)]|\s*[-–—])\s*(.+)$")
+SCENE_HEADING = re.compile(
+    r"^\s*(?:(?:SCENE\s+)?(\d{1,4})\s*(?:[.):\-–—]\s*|\s+))?"
+    r"(INT\.?\s*/\s*EXT\.?|I/E\.?|INT\.?|EXT\.?)"
+    r"\s*[-–—.:]?\s+(.+)$",
+    re.I,
+)
+SCENE_NUMBER = re.compile(r"^\s*(?:SCENE\s+)?(\d{1,4})(?:[.)]|\s*[-–—])\s*(.+)$", re.I)
 CHARACTER_CUE = re.compile(r"^\s*([A-Z][A-Z0-9 .'\-]{1,39})\s*(?:\([^)]*\))?\s*$")
 TRANSITIONS = {
     "CUT TO",
@@ -102,6 +107,56 @@ def _strip_scene_prefix(text: str) -> tuple[int | None, str]:
     return int(match.group(1)), match.group(2).strip()
 
 
+def parse_scene_heading(line: str) -> dict | None:
+    """Parse a screenplay slugline and keep its own scene number if present."""
+    match = SCENE_HEADING.match(str(line or "").strip())
+    if not match:
+        return None
+    raw_number, raw_slug, rest = match.groups()
+    compact = re.sub(r"\s+", "", raw_slug.upper())
+    if "/" in compact or compact.startswith("I/E"):
+        slug = "INT/EXT."
+    elif compact.startswith("INT"):
+        slug = "INT."
+    else:
+        slug = "EXT."
+    rest = rest.strip()
+    location = rest
+    time_of_day = ""
+    parts = re.split(r"\s+[-–—]\s+", rest, maxsplit=1)
+    if len(parts) == 2:
+        location, time_of_day = parts[0].strip(), parts[1].strip()
+    else:
+        found = TIME_WORDS.search(rest)
+        if found and found.start() > 0:
+            location = rest[: found.start()].strip()
+            time_of_day = rest[found.start() :].strip()
+    location = location.strip(" .,-")
+    time_of_day = time_of_day.strip(" .,-")
+    number = int(raw_number) if raw_number else None
+    return {
+        "number": number,
+        "heading": f"{slug} {rest}".strip(),
+        "location": location,
+        "time_of_day": time_of_day,
+    }
+
+
+def parse_shot_index(value) -> int | None:
+    """Extract the shot number from IDs like SC03_SH01, S1_SH2 or plain 5."""
+    text = str(value or "").strip()
+    if not text:
+        return None
+    marked = re.search(r"(?:^|[^A-Za-z])(?:SH|SHOT)[\s._\-]*0*(\d+)", text, re.I)
+    if marked:
+        return int(marked.group(1))
+    trailing = re.search(r"(\d+)\s*$", text)
+    if trailing:
+        return int(trailing.group(1))
+    numbers = re.findall(r"\d+", text)
+    return int(numbers[-1]) if numbers else None
+
+
 # --------------------------------------------------------------- screenplay
 
 
@@ -119,29 +174,19 @@ def parse_screenplay(text: str, *, asset_id: str, filename: str) -> list[dict]:
         line = raw.strip()
         if not line:
             continue
-        heading = SCENE_HEADING.match(line)
+        heading = parse_scene_heading(line)
         if heading:
             close()
-            number, remainder = _strip_scene_prefix(line)
-            location = remainder
-            time_of_day = ""
-            parts = re.split(r"\s+[-–—]\s+", remainder, maxsplit=1)
-            if len(parts) == 2:
-                location, time_of_day = parts[0].strip(), parts[1].strip()
-            else:
-                match = TIME_WORDS.search(remainder)
-                if match and match.start() > 0:
-                    location = remainder[: match.start()].strip()
-                    time_of_day = remainder[match.start() :].strip()
-            index = len(scenes) + 1
+            number = heading["number"]
+            index = number if number is not None else len(scenes) + 1
             current = {
                 "scene_index": index,
-                "scene_key": str(number) if number is not None else str(index),
-                "scene_heading": f"{heading.group(1).upper()} {remainder}".strip(),
-                "location": location.strip(" .,-"),
-                "time_of_day": time_of_day.strip(" .,-"),
+                "scene_key": str(index),
+                "scene_heading": heading["heading"],
+                "location": heading["location"],
+                "time_of_day": heading["time_of_day"],
                 "characters": [],
-                "environment_name": location.strip(" .,-"),
+                "environment_name": heading["location"],
                 "description": "",
                 "source_asset_id": asset_id,
                 "source_reference": f"{filename} · scene {index}",
@@ -248,59 +293,245 @@ def parse_structured_json(
             "reference": f"{filename} · scene {position}",
             "kind": "structured_script",
         }
-        scenes.append(_scene_from_row(values, source=source, fallback_index=position))
+        known_names = {
+            "scene index",
+            "scene no",
+            "scene number",
+            "scene id",
+            "scene",
+            "scene code",
+            "scene key",
+            "location",
+            "set",
+            "place",
+            "time of day",
+            "time",
+            "day night",
+            "characters",
+            "character",
+            "cast",
+            "description",
+            "action",
+            "synopsis",
+            "summary",
+            "scene description",
+            "environment",
+            "env",
+            "location name",
+            "camera",
+            "camera requirements",
+            "camera notes",
+        }
+        extra: dict = {}
+        for key, value in item.items():
+            if normalize_header(key) in known_names:
+                continue
+            extra[str(key)] = _clean(value)
+        scene = _scene_from_row(values, source=source, fallback_index=position)
+        scene["extra"] = extra
+        scenes.append(scene)
     return scenes
+
+
+_URL_RE = re.compile(r"https?://[^\s\"'<>]+", re.I)
+_HYPERLINK_FORMULA = re.compile(
+    r'^\s*=\s*HYPERLINK\s*\(\s*"((?:[^"]|"")*)"\s*'
+    r'(?:[,;]\s*(?:"((?:[^"]|"")*)"|([^,)]*)))?',
+    re.I,
+)
+_HEADER_HINTS = {
+    "id", "name", "appearance", "outfit", "costume", "wardrobe",
+    "layout", "lighting", "prompt", "links", "link", "url", "urls",
+    "reference", "references", "take", "props", "shot type", "camera movement",
+    "camera angle", "scene id", "scene no", "scene number", "shot id",
+    "shot number", "location", "time of day", "characters", "environment",
+}
+for _alias_group in (SCENE_ALIASES, SHOT_ALIASES):
+    for _aliases in _alias_group.values():
+        _HEADER_HINTS.update(_aliases)
+
+
+def _column_letter(index: int) -> str:
+    letters = ""
+    while index > 0:
+        index, remainder = divmod(index - 1, 26)
+        letters = chr(65 + remainder) + letters
+    return letters
+
+
+def _trim_trailing_empty(cells: list[str]) -> list[str]:
+    result = list(cells)
+    while result and not str(result[-1]).strip():
+        result.pop()
+    return result
+
+
+def _parse_hyperlink_formula(text: str) -> tuple[str, str] | None:
+    match = _HYPERLINK_FORMULA.match(text)
+    if not match:
+        return None
+    url = (match.group(1) or "").replace('""', '"').strip()
+    label = (match.group(2) or match.group(3) or "").replace('""', '"').strip()
+    if not url:
+        return None
+    return url, label
+
+
+def _add_link(links: list[dict], sheet: str, row_number: int, column_index: int, url: str) -> None:
+    url = str(url or "").strip().rstrip(".,;:!?)]}")
+    if not url:
+        return
+    for existing in links:
+        if (
+            existing["sheet"] == sheet
+            and existing["row"] == row_number
+            and existing["column"] == _column_letter(column_index)
+            and existing["url"] == url
+        ):
+            return
+    links.append(
+        {
+            "url": url,
+            "sheet": sheet,
+            "row": row_number,
+            "column": _column_letter(column_index),
+            "column_index": column_index,
+        }
+    )
+
+
+def _plain_urls(text: str) -> list[str]:
+    return [match.group(0) for match in _URL_RE.finditer(str(text or ""))]
+
+
+def _choose_header_index(entries: list[tuple[int, list[str], list[dict]]]) -> int | None:
+    if not entries:
+        return None
+    window = entries[:25]
+    best_index: int | None = None
+    best_score = 0
+    for position, (_, cells, _) in enumerate(window):
+        score = sum(1 for cell in cells if normalize_header(cell) in _HEADER_HINTS)
+        if score > best_score:
+            best_score = score
+            best_index = position
+    if best_index is not None and best_score > 0:
+        return best_index
+    for position, (_, cells, _) in enumerate(window):
+        non_empty = [cell for cell in cells if str(cell).strip()]
+        if len(non_empty) >= 2:
+            return position
+    return 0
 
 
 def read_table_rows(
     ext: str, data: bytes
 ) -> list[dict]:
-    """Return [{sheet, row_number, headers, values}] preserving workbook rows."""
+    """Return [{sheet, row_number, headers, row, links}] preserving workbook rows."""
     records: list[dict] = []
     if ext == ".csv":
         text = data.decode("utf-8-sig", errors="replace")
         reader = csv.reader(io.StringIO(text))
-        rows = list(reader)
-        if not rows:
+        entries: list[tuple[int, list[str], list[dict]]] = []
+        for row_number, raw_row in enumerate(reader, start=1):
+            cells = [_clean(cell) for cell in raw_row]
+            links: list[dict] = []
+            for column_index, cell in enumerate(cells, start=1):
+                for url in _plain_urls(cell):
+                    _add_link(links, "csv", row_number, column_index, url)
+            if any(str(cell).strip() for cell in cells) or links:
+                entries.append((row_number, cells, links))
+        header_position = _choose_header_index(entries)
+        if header_position is None:
             return records
-        headers = [_clean(cell) for cell in rows[0]]
-        for number, row in enumerate(rows[1:], start=2):
-            if not any(str(cell).strip() for cell in row):
-                continue
+        headers = _trim_trailing_empty(entries[header_position][1])
+        for row_number, cells, links in entries[header_position + 1 :]:
             records.append(
                 {
                     "sheet": "csv",
-                    "row_number": number,
+                    "row_number": row_number,
                     "headers": headers,
-                    "row": [_clean(cell) for cell in row],
+                    "row": cells,
+                    "links": links,
                 }
             )
         return records
 
     from openpyxl import load_workbook
 
-    workbook = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
-    for sheet in workbook.worksheets:
-        headers: list[str] = []
-        row_number = 0
-        for values in sheet.iter_rows(values_only=True):
-            row_number += 1
-            cells = [_clean(value) for value in values]
-            if not any(cells):
+    workbook = load_workbook(io.BytesIO(data), data_only=False)
+    try:
+        for sheet in workbook.worksheets:
+            entries: list[tuple[int, list[str], list[dict]]] = []
+            for row in sheet.iter_rows():
+                if not row:
+                    continue
+                row_number = row[0].row
+                cells: list[str] = []
+                links: list[dict] = []
+                for cell in row:
+                    while len(cells) < cell.column - 1:
+                        cells.append("")
+                    raw = cell.value
+                    text = ""
+                    if isinstance(raw, str) and raw.lstrip().startswith("="):
+                        parsed_formula = _parse_hyperlink_formula(raw)
+                        if parsed_formula:
+                            url, label = parsed_formula
+                            text = label or url
+                            _add_link(links, sheet.title, row_number, cell.column, url)
+                        else:
+                            text = _clean(raw)
+                    else:
+                        text = _clean(raw)
+                    hyperlink = getattr(cell, "hyperlink", None)
+                    if hyperlink is not None:
+                        target = getattr(hyperlink, "target", None) or getattr(
+                            hyperlink, "location", None
+                        )
+                        if target:
+                            target = str(target).strip()
+                            if target and not target.startswith("#"):
+                                _add_link(
+                                    links, sheet.title, row_number, cell.column, target
+                                )
+                                if not text:
+                                    display = getattr(hyperlink, "display", None)
+                                    text = str(display or target)
+                    for url in _plain_urls(text):
+                        _add_link(links, sheet.title, row_number, cell.column, url)
+                    cells.append(text)
+                cells = _trim_trailing_empty(cells)
+                if any(str(cell).strip() for cell in cells) or links:
+                    entries.append((row_number, cells, links))
+            header_position = _choose_header_index(entries)
+            if header_position is None:
                 continue
-            if not headers:
-                headers = cells
-                continue
-            records.append(
-                {
-                    "sheet": sheet.title,
-                    "row_number": row_number,
-                    "headers": headers,
-                    "row": cells,
-                }
-            )
-    workbook.close()
+            headers = _trim_trailing_empty(entries[header_position][1])
+            for row_number, cells, links in entries[header_position + 1 :]:
+                records.append(
+                    {
+                        "sheet": sheet.title,
+                        "row_number": row_number,
+                        "headers": headers,
+                        "row": cells,
+                        "links": links,
+                    }
+                )
+    finally:
+        workbook.close()
     return records
+
+
+def _extra_values(record: dict, mapping: dict[str, int]) -> dict:
+    used = set(mapping.values())
+    extra: dict = {}
+    for index, header in enumerate(record.get("headers") or []):
+        if not str(header).strip() or index in used:
+            continue
+        row = record.get("row") or []
+        extra[str(header)] = row[index] if index < len(row) else ""
+    return extra
 
 
 def parse_structured_table(
@@ -318,9 +549,10 @@ def parse_structured_table(
             "reference": f"{filename} · {record['sheet']} · row {record['row_number']}",
             "kind": "structured_script",
         }
-        scenes.append(
-            _scene_from_row(values, source=source, fallback_index=len(scenes) + 1)
-        )
+        scene = _scene_from_row(values, source=source, fallback_index=len(scenes) + 1)
+        scene["extra"] = _extra_values(record, mapping)
+        scene["links"] = list(record.get("links") or [])
+        scenes.append(scene)
     return scenes
 
 
@@ -343,11 +575,11 @@ def parse_shot_table(
         digits = re.search(r"(\d{1,4})", scene_key)
         scene_index = int(digits.group(1)) if digits else None
         shot_key = values.get("shot_key") or values.get("mastershot_id") or ""
-        shot_digits = re.search(r"(\d{1,4})", shot_key)
+        shot_index = parse_shot_index(shot_key)
         shots.append(
             {
                 "shot_key": shot_key or None,
-                "shot_index": int(shot_digits.group(1)) if shot_digits else position,
+                "shot_index": shot_index if shot_index is not None else position,
                 "scene_index": scene_index,
                 "scene_key": scene_key or None,
                 "shot_type": values.get("shot_type") or None,
@@ -362,6 +594,8 @@ def parse_shot_table(
                 "prompt_text": values.get("prompt_text") or None,
                 "references": values.get("references") or None,
                 "mastershot_id": values.get("mastershot_id") or None,
+                "extra": _extra_values(record, mapping),
+                "links": list(record.get("links") or []),
                 "source_asset_id": asset_id,
                 "source_reference": (
                     f"{filename} · {record['sheet']} · row {record['row_number']}"
