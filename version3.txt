@@ -1,0 +1,1541 @@
+# IMG QA
+## Architecture & Implementation Specification
+**Version:** 3.0  
+**Scope:** Computer Vision Engine, Production Intelligence, Batch Session and Prompt Generation
+
+---
+
+# 1. Product Direction
+
+IMG QA is evolving from an API-dependent image QA assistant into a locally executed visual intelligence and production-prompt engineering platform.
+
+The system must independently process production documents, images and visual references, extract structured information, understand scene requirements, validate production continuity and generate image-generation prompts.
+
+### Core principles
+
+1. Computer vision performs visual analysis.
+2. Python-based processing and structured rules perform deterministic extraction and validation.
+3. A text-only model supports natural-language interaction.
+4. Prompt generation is controlled by a deterministic prompt assembly engine.
+5. External AI APIs are optional integrations, not mandatory dependencies.
+6. n8n is an external automation integration, not the internal processing engine.
+7. All processing results must be traceable to source files and extracted evidence.
+8. Query, Project and Batch Sessions must remain independent workflows.
+
+### Explicit technology decisions
+
+| Area | Decision |
+|---|---|
+| Backend | Existing FastAPI |
+| Frontend | Existing React + Vite |
+| ORM | Existing SQLAlchemy |
+| Database | PostgreSQL |
+| Vector database capability | Existing pgvector extension |
+| Background processing | Redis + background workers |
+| Image processing | OpenCV |
+| Object detection | YOLOv8 |
+| Segmentation | YOLO segmentation initially |
+| OCR | PaddleOCR, subject to local compatibility testing |
+| Facial/body landmarks | MediaPipe |
+| Document processing | Python document parsers |
+| Spatial analysis | OpenCV + depth estimation |
+| Prompt generation | Python templates + validation |
+| Conversational intelligence | Text-only model adapter |
+| Execution | Local GPU/CPU |
+| Deployment | Existing Docker Compose |
+
+---
+
+# 2. Existing System Preservation
+
+The current application already has three important foundations that must be preserved.
+
+### Existing Query Session
+
+Responsibilities:
+- Upload image references.
+- Perform image QA.
+- Ask follow-up questions.
+- Retrieve previous analysis.
+- Maintain conversation history.
+- Generate QA reports and corrected prompts.
+
+### Existing Project Session
+
+Responsibilities:
+- Store production documents.
+- Manage screenplay and structured production information.
+- Support document-aware conversations.
+- Integrate with external n8n workflows when requested.
+
+### New Batch Session
+
+Responsibilities:
+- Accept multiple production assets.
+- Process documents and images.
+- Build structured production knowledge.
+- Perform local computer vision analysis.
+- Resolve one selected scene at a time.
+- Generate multiple production-shot prompts for that scene.
+
+### Non-negotiable preservation requirements
+
+- Do not remove Query Session functionality.
+- Do not remove Project Session functionality.
+- Do not merge all three session types into one complicated conditional workflow.
+- Reuse existing authentication, database, storage and UI infrastructure where appropriate.
+- Preserve existing session history and uploaded assets.
+- Do not introduce destructive database migrations.
+- Do not rewrite the existing application architecture without a demonstrated technical requirement.
+
+---
+
+# 3. High-Level Architecture
+
+```text
+IMG QA
+│
+├── FRONTEND
+│   ├── Workflow
+│   ├── Dashboard
+│   ├── Query Studio
+│   ├── Project Studio
+│   └── Batch Studio
+│
+├── FASTAPI BACKEND
+│   ├── Session Management
+│   ├── Asset Management
+│   ├── Query Orchestrator
+│   ├── Project Orchestrator
+│   ├── Batch Orchestrator
+│   └── Execution Management
+│
+├── PROCESSING ENGINE
+│   ├── Document Processor
+│   ├── OCR Processor
+│   ├── Image Processor
+│   ├── Object Detection
+│   ├── Segmentation
+│   ├── Landmark Extraction
+│   └── Spatial Analysis
+│
+├── PRODUCTION INTELLIGENCE
+│   ├── Script Resolver
+│   ├── Scene Resolver
+│   ├── Character Resolver
+│   ├── Environment Resolver
+│   ├── Camera Resolver
+│   ├── Reference Resolver
+│   └── Continuity Validator
+│
+├── PROMPT ENGINE
+│   ├── Request Interpreter
+│   ├── Context Builder
+│   ├── Instruction Builder
+│   ├── Rules Builder
+│   ├── Reference Builder
+│   ├── Prompt Builder
+│   └── Negative Prompt Builder
+│
+└── INFRASTRUCTURE
+    ├── PostgreSQL + pgvector
+    ├── Redis
+    ├── Local Processing Workers
+    └── Persistent File Storage
+```
+
+## Architectural separation
+
+FastAPI must not perform expensive image processing directly inside normal HTTP request handlers.
+
+Instead:
+
+1. FastAPI receives the request.
+2. Validates session and asset information.
+3. Creates an execution record.
+4. Enqueues a background task.
+5. A processing worker executes the relevant pipeline.
+6. Results are persisted in PostgreSQL.
+7. Frontend retrieves progress and results.
+
+Redis must be used as an actual job queue, not merely as a running infrastructure service.
+
+Use a simple Redis-backed worker implementation initially. Avoid introducing distributed orchestration frameworks unless required.
+
+---
+
+# 4. Computer Vision Engine
+
+The objective is to build a reusable local computer vision engine.
+
+It must expose independent processing modules instead of one large image-analysis function.
+
+## 4.1 OpenCV
+
+Responsibilities:
+
+- Image loading and validation.
+- Image resizing and normalization.
+- Color-space conversion.
+- Image alignment.
+- Contour extraction.
+- Image comparison.
+- Perspective transformations.
+- Region-of-interest extraction.
+- Bounding-box geometry.
+- Image difference analysis.
+- Blur and quality detection.
+- Reference-to-production image comparison.
+
+Output:
+
+- Image dimensions.
+- Color information.
+- Detected regions.
+- Geometric measurements.
+- Image-quality metrics.
+- Processing metadata.
+
+## 4.2 YOLOv8
+
+Responsibilities:
+
+- Person detection.
+- Object detection.
+- Character-region candidate detection.
+- Props and scene-object detection.
+- Bounding-box extraction.
+- Detection confidence.
+- Class identification.
+
+Initial output schema:
+
+```json
+{
+  "asset_id": "asset_001",
+  "detections": [
+    {
+      "class": "person",
+      "confidence": 0.94,
+      "bbox": {
+        "x1": 120,
+        "y1": 80,
+        "x2": 430,
+        "y2": 760
+      }
+    }
+  ]
+}
+```
+
+Important:
+
+YOLO object detection does not establish character identity.
+
+Character identity matching must be a separate, evidence-based process. Do not assume that the first detected person is the main character.
+
+Use an appropriate model and verify its licensing before adopting it commercially. Keep the detector behind a replaceable interface.
+
+## 4.3 Segmentation
+
+Initial technology: YOLO instance segmentation.
+
+Responsibilities:
+
+- Identify individual object regions.
+- Extract pixel masks.
+- Separate overlapping visual regions where possible.
+- Estimate object coverage.
+- Determine approximate foreground/background regions.
+- Support character and environment analysis.
+
+Future optional technology:
+- SAM-family segmentation models.
+
+Do not introduce multiple segmentation models before measuring the baseline model's accuracy and performance.
+
+## 4.4 OCR
+
+Initial technology: PaddleOCR, with Tesseract as a possible lightweight alternative.
+
+Responsibilities:
+
+- Extract text from images.
+- Read labels and image annotations.
+- Extract text from scanned production documents.
+- Preserve text coordinates and page information.
+- Identify OCR confidence.
+- Support reference-sheet annotations.
+
+OCR results must retain their original location and source asset.
+
+OCR should not be treated as a replacement for parsing native DOCX, XLSX or PDF text.
+
+## 4.5 MediaPipe
+
+Responsibilities:
+
+- Face landmarks.
+- Body pose landmarks.
+- Hand landmarks where necessary.
+- Facial orientation estimates.
+- Body orientation estimates.
+- Relative positioning.
+- Pose-based comparison.
+
+Possible applications:
+
+- Character facing direction.
+- Head orientation.
+- Body posture.
+- Approximate pose continuity.
+- Character positioning within a frame.
+
+Landmark extraction must support incomplete or occluded detections.
+
+## 4.6 Spatial Analysis
+
+The system must distinguish between:
+
+**2D image coordinates**
+- X position.
+- Y position.
+- Width.
+- Height.
+- Bounding-box center.
+- Relative position.
+- Overlap ratio.
+- Occlusion estimates.
+
+**3D spatial estimates**
+- Relative depth.
+- Approximate XYZ coordinates.
+- Camera-relative positioning.
+- Spatial ordering.
+- Depth relationships.
+
+Important limitations:
+
+A single ordinary image does not contain reliable real-world XYZ coordinates by default.
+
+For initial implementation:
+- Use normalized 2D coordinates.
+- Use relative depth estimates where available.
+- Record depth confidence.
+- Use calibrated camera information when available.
+- Do not present estimated depth as measured physical distance.
+- Do not invent metric coordinates.
+
+Possible later additions include monocular depth-estimation models, multi-view reconstruction and camera calibration.
+
+## 4.7 Tracking
+
+Future support:
+
+- ByteTrack or another suitable tracking implementation.
+- Frame-to-frame object tracking.
+- Temporary object identifiers.
+- Character movement tracking.
+- Spatial continuity across video frames.
+
+Tracking IDs must not be confused with persistent character identities.
+
+---
+
+# 5. Local Execution Strategy
+
+Computer vision processing must run locally.
+
+### Hardware-aware execution
+
+The user's current development machine has an NVIDIA RTX 3050.
+
+Before implementation, inspect:
+- GPU model.
+- VRAM.
+- CUDA availability.
+- PyTorch CUDA compatibility.
+- OpenCV build.
+- Available system memory.
+
+Do not assume that every model can run simultaneously on the GPU.
+
+### Execution rules
+
+1. GPU-enabled models should use CUDA when supported.
+2. CPU fallback must remain available.
+3. Heavy models should be loaded lazily.
+4. Avoid loading multiple large models simultaneously without a memory budget.
+5. Use configurable worker concurrency.
+6. Support configurable image resizing and batch sizes.
+7. Record inference time and memory failures.
+8. Allow individual pipeline stages to be retried.
+9. Never block the FastAPI event loop with long-running synchronous inference.
+
+### Suggested configuration
+
+```env
+CV_DEVICE=auto
+CV_WORKER_CONCURRENCY=1
+CV_IMAGE_MAX_DIMENSION=2048
+CV_BATCH_SIZE=1
+
+OCR_ENABLED=true
+YOLO_ENABLED=true
+SEGMENTATION_ENABLED=true
+MEDIAPIPE_ENABLED=true
+DEPTH_ESTIMATION_ENABLED=false
+```
+
+The values are initial defaults, not fixed limits.
+
+---
+
+# 6. Document Intelligence
+
+Document extraction is the first stage of production knowledge construction.
+
+### Supported formats
+
+| Format | Processing |
+|---|---|
+| PDF | PyMuPDF or equivalent |
+| DOCX | python-docx |
+| XLSX | openpyxl |
+| CSV | pandas or standard CSV parser |
+| TXT | Native text parser |
+| JSON | Native JSON parser |
+| Images | OCR + CV |
+| Video | Frame extraction + CV |
+
+Unsupported formats must still be storable as uploaded assets, but must be marked unsupported for processing.
+
+### Screenplay script
+
+Purpose: original narrative source.
+
+Extract:
+- Scene headings.
+- Scene numbers.
+- INT/EXT.
+- Location.
+- Time of day.
+- Character cues.
+- Dialogue.
+- Actions.
+- Descriptions.
+- Scene transitions.
+
+Preserve original source references, page numbers and line locations where possible.
+
+### Structured production script
+
+Purpose: normalized production interpretation.
+
+Extract:
+- Scene index.
+- Scene ID.
+- Location.
+- Time.
+- Characters.
+- Actions.
+- Environment.
+- Camera requirements.
+- Shot references.
+- Production instructions.
+
+The structured script is the primary source for scene selection.
+
+The screenplay is a supporting narrative source.
+
+Conflicts must be recorded rather than silently resolved.
+
+### Character descriptions
+
+Extract:
+- Character ID.
+- Character name.
+- Physical description.
+- Facial attributes.
+- Hair.
+- Costume.
+- Accessories.
+- Props.
+- Distinguishing features.
+- Continuity restrictions.
+
+### Environment descriptions
+
+Extract:
+- Environment ID.
+- Environment name.
+- Location.
+- Architecture.
+- Layout.
+- Objects.
+- Lighting.
+- Atmosphere.
+- Weather.
+- Time-of-day characteristics.
+- Continuity restrictions.
+
+### Excel extraction
+
+Use openpyxl for XLSX files.
+
+Do not assume fixed column names.
+
+Build a configurable mapping layer that identifies relevant columns and allows users to correct ambiguous mappings.
+
+Mastershot and production-shot records must preserve:
+- Workbook name.
+- Sheet name.
+- Row number.
+- Original cell values.
+- Parsed field values.
+
+Never discard source information during normalization.
+
+---
+
+# 7. Batch Session Specification
+
+Batch Session is a separate session type.
+
+It must have its own database identity and routes while sharing the existing application infrastructure.
+
+## 7.1 Session creation
+
+The Dashboard's New Session selector must offer:
+
+- Query Session.
+- Project Session.
+- Batch Session.
+
+Suggested identification:
+
+| Session | Identifier | Visual distinction |
+|---|---|---|
+| Query | session_id | Green |
+| Project | project_id | Red |
+| Batch | batch_id | Blue |
+
+Use a consistent naming and routing convention.
+
+Suggested route:
+
+```text
+/dashboard/batch/:batchId
+```
+
+Suggested frontend page:
+
+```text
+BatchStudio.jsx
+```
+
+## 7.2 Upload panel
+
+The left panel must contain six categories.
+
+### Category 01: Scripts
+
+- Screenplay Script (Spec).
+- Structured Script (Production).
+
+Allow multiple versions, but identify the active version.
+
+### Category 02: Character & Environment Description
+
+- Character description documents.
+- Environment description documents.
+- Supporting production knowledge.
+
+### Category 03: Character & Environment References
+
+- Character reference sheets.
+- Individual character images.
+- Environment reference sheets.
+- Environment images.
+- Multiple references per entity.
+
+### Category 04: Mastershot Excel
+
+- Mastershot IDs.
+- Scene IDs.
+- Prompts.
+- References.
+- Production notes.
+
+### Category 05: Mastershot Images
+
+Optional.
+
+- Mastershot images.
+- Composition references.
+- Visual reference assets.
+
+### Category 06: Production Shots Excel
+
+- Production shot IDs.
+- Scene IDs.
+- Camera details.
+- Shot types.
+- Character information.
+- Environment information.
+- Production prompts.
+
+### Upload behaviour
+
+- Drag and drop.
+- Multiple file upload.
+- File replacement.
+- File removal.
+- File preview.
+- Upload progress.
+- Processing progress.
+- Error display.
+- File metadata.
+- Processing status.
+
+Every file must have a category, asset ID, filename, MIME type, file size, upload timestamp and processing status.
+
+---
+
+# 8. Batch Processing Pipeline
+
+After uploads, the system should build a normalized production knowledge base.
+
+```text
+UPLOAD
+  |
+  v
+FILE VALIDATION
+  |
+  v
+FILE CLASSIFICATION
+  |
+  v
+DOCUMENT / IMAGE EXTRACTION
+  |
+  v
+COMPUTER VISION PROCESSING
+  |
+  v
+STRUCTURED DATA NORMALIZATION
+  |
+  v
+ENTITY RESOLUTION
+  |
+  v
+SCENE MAPPING
+  |
+  v
+REFERENCE MAPPING
+  |
+  v
+VALIDATION
+  |
+  v
+BATCH READY
+```
+
+Each stage must be independently executable and retryable.
+
+### Processing status
+
+```text
+uploaded
+queued
+processing
+ready
+failed
+unsupported
+needs_review
+```
+
+A Batch Session must not become ready merely because all files were uploaded.
+
+It becomes ready when required assets have been successfully processed or explicitly accepted with documented limitations.
+
+---
+
+# 9. Production Intelligence Data Model
+
+Build structured records rather than repeatedly extracting everything from original documents during chat.
+
+Suggested entities:
+
+### Scene
+
+```text
+scene_id
+batch_id
+scene_index
+scene_heading
+location_id
+time_of_day
+description
+source_script_asset_id
+source_reference
+```
+
+### Character
+
+```text
+character_id
+batch_id
+name
+description
+appearance
+costume
+accessories
+continuity_rules
+```
+
+### Environment
+
+```text
+environment_id
+batch_id
+name
+description
+layout
+lighting
+atmosphere
+continuity_rules
+```
+
+### Production Shot
+
+```text
+shot_id
+batch_id
+scene_id
+shot_index
+shot_type
+camera_angle
+camera_position
+camera_movement
+framing
+composition
+action
+source_excel_asset_id
+source_row
+```
+
+### Reference Asset
+
+```text
+reference_id
+batch_id
+entity_type
+entity_id
+asset_id
+reference_type
+description
+```
+
+### Visual Evidence
+
+```text
+evidence_id
+asset_id
+processor
+model_name
+evidence_type
+coordinates
+confidence
+result_json
+created_at
+```
+
+### Scene Relationship
+
+Represent relationships such as:
+
+- Scene contains characters.
+- Scene uses environment.
+- Shot belongs to scene.
+- Shot references mastershot.
+- Character has reference images.
+- Environment has reference images.
+- Shot specifies camera composition.
+
+Use relational tables and foreign keys for these relationships.
+
+Do not use unstructured JSON as a replacement for core relational entities. JSON can store flexible model outputs and processor metadata.
+
+---
+
+# 10. Scene-Based Prompt Generation
+
+This is the primary Batch Session feature.
+
+The user can ask:
+
+"Generate a batch prompt for scene 12 with its environment and characters."
+
+The system must interpret the request and resolve the selected scene.
+
+### 10.1 Request interpretation
+
+The request interpreter extracts:
+
+```json
+{
+  "intent": "generate_batch_prompt",
+  "scene_index": 12,
+  "include_environment": true,
+  "include_characters": true
+}
+```
+
+The text-only model may help interpret natural language.
+
+However, scene resolution, entity lookup and source selection must be handled by Python and database queries.
+
+The model must not invent scene details.
+
+### 10.2 Scene resolution
+
+Resolve:
+
+1. Selected structured-script scene.
+2. Corresponding screenplay scene.
+3. Characters associated with the scene.
+4. Character descriptions.
+5. Character references.
+6. Environment description.
+7. Environment references.
+8. Mastershot Excel record.
+9. Optional mastershot image.
+10. Production-shot Excel records.
+11. Camera and composition instructions.
+
+### 10.3 Source precedence
+
+Use the following initial source hierarchy:
+
+| Information | Primary source | Supporting source |
+|---|---|---|
+| Scene structure | Structured script | Screenplay |
+| Narrative actions | Screenplay | Structured script |
+| Character appearance | Character description | Character references |
+| Character visual identity | Character references | Description document |
+| Environment details | Environment description | Environment references |
+| Camera and framing | Production-shot Excel | Mastershot data |
+| Composition reference | Mastershot image | Mastershot Excel |
+
+This hierarchy does not authorize silent conflict resolution.
+
+If two authoritative sources disagree, record the conflict and request clarification when it materially affects the generated prompt.
+
+### 10.4 Character reference interpretation
+
+Character sheets may contain multiple square panels.
+
+Requirements:
+
+- Detect individual panels where possible.
+- Analyze each panel separately.
+- Extract the characters present in each panel.
+- Allow multiple characters in one panel.
+- Do not interpret every panel background as a production environment.
+- Track possible overlap and occlusion.
+- Do not assume one production shot contains only one character.
+- Do not assume all production shots are close-ups.
+
+### 10.5 Camera and composition resolution
+
+Support at least:
+
+- Extreme close-up.
+- Close-up.
+- Medium close-up.
+- Medium shot.
+- Medium-wide shot.
+- Wide shot.
+- Extreme wide shot.
+- Two-shot.
+- Group shot.
+- Over-the-shoulder.
+- POV.
+- High-angle.
+- Low-angle.
+- Eye-level.
+- Profile.
+- Other explicitly defined production framing.
+
+Do not force a fixed composition when the production data does not specify one.
+
+### 10.6 Validation
+
+Before generating prompts, validate:
+
+- Scene exists.
+- Character references exist where required.
+- Environment reference exists where required.
+- Production-shot records match the selected scene.
+- Mastershot mapping is valid.
+- Camera information is available or explicitly unspecified.
+- Conflicting source data is identified.
+- Missing assets are reported.
+- Character and environment continuity rules are applied.
+
+Use:
+
+```text
+PASS
+WARNING
+NEEDS_REVIEW
+BLOCKED
+```
+
+Do not fabricate missing production information to make the output look complete.
+
+---
+
+# 11. Strict Prompt Output Contract
+
+Every generated batch prompt must follow this exact structure.
+
+No additional introductory essay or conversational filler.
+
+## 01. INSTRUCTION
+
+Instructions to the image generator.
+
+Define:
+- Generation objective.
+- Scene identity.
+- Intended shot.
+- Reference interpretation.
+- Required visual output.
+- Relationship between reference assets.
+
+## 02. RULES & REGULATIONS
+
+Strict production preservation rules.
+
+Examples:
+- Do not change character identity.
+- Do not change facial features.
+- Do not change hairstyles.
+- Do not change costumes.
+- Do not remove required accessories.
+- Do not alter specified props.
+- Do not change environment identity.
+- Preserve environment layout.
+- Preserve scene lighting requirements.
+- Preserve camera instructions.
+- Preserve spatial relationships.
+- Preserve character count.
+- Do not invent additional characters.
+- Do not remove required characters.
+- Do not introduce conflicting visual elements.
+
+Rules must be derived from source data and applicable global constraints.
+
+## 03. REFERENCE LIST
+
+List all relevant references with:
+
+- Reference ID.
+- File name.
+- Reference category.
+- Associated character or environment.
+- Purpose.
+- Instructions for image-generator interpretation.
+
+References must be identifiable to both the user and image generator.
+
+If the destination image-generation platform requires actual image attachments, the export must package or link the corresponding files. A textual filename alone is not a substitute for supplying an image.
+
+## 04. PROMPT 1
+
+A complete, self-contained image-generation prompt for the first production shot in the selected scene.
+
+Include:
+- Scene.
+- Characters.
+- Actions.
+- Environment.
+- Camera.
+- Framing.
+- Composition.
+- Lighting.
+- Visual continuity.
+- Reference usage.
+
+## 05. PROMPT N
+
+Additional independent prompts for the remaining production shots in the selected scene.
+
+Every prompt must:
+- Be self-contained.
+- Identify its production shot.
+- Include the correct characters.
+- Include the correct environment.
+- Include its own camera and composition requirements.
+- Reference the correct source assets.
+- Preserve continuity.
+
+Do not generate prompts for unrelated scenes unless explicitly requested.
+
+## 06. NEGATIVE PROMPT
+
+Explicit exclusions.
+
+Examples:
+- Incorrect character identity.
+- Facial distortion.
+- Costume inconsistency.
+- Missing characters.
+- Unwanted characters.
+- Incorrect environment.
+- Incorrect framing.
+- Incorrect camera angle.
+- Duplicate limbs.
+- Anatomical errors.
+- Unwanted props.
+- Text and watermarks.
+- Unwanted visual artifacts.
+
+Negative prompts must be scene-specific.
+
+### Prompt output rules
+
+- Heavy on necessary production instructions, not unnecessary prose.
+- Clear and direct.
+- No contradictory instructions.
+- No vague placeholders presented as facts.
+- No fabricated details.
+- No dependence on previous prompts.
+- No unrequested image generation.
+- Always preserve source traceability.
+
+---
+
+# 12. Prompt Engine Implementation
+
+Prompt generation should be deterministic.
+
+Use Python modules and templates.
+
+Suggested structure:
+
+```text
+backend/
+└── app/
+    └── services/
+        ├── prompt_engine/
+        │   ├── interpreter.py
+        │   ├── scene_context.py
+        │   ├── source_resolver.py
+        │   ├── character_builder.py
+        │   ├── environment_builder.py
+        │   ├── camera_builder.py
+        │   ├── reference_builder.py
+        │   ├── rule_builder.py
+        │   ├── prompt_builder.py
+        │   ├── negative_prompt_builder.py
+        │   └── validator.py
+```
+
+The model must not generate the final prompt without the structured context.
+
+Expected flow:
+
+```text
+User Request
+    |
+    v
+Text-only Intent Interpretation
+    |
+    v
+Scene Resolution
+    |
+    v
+Structured Context Retrieval
+    |
+    v
+Source Conflict Validation
+    |
+    v
+Deterministic Prompt Assembly
+    |
+    v
+Prompt Validation
+    |
+    v
+Final Structured Output
+```
+
+If the text model is unavailable, a structured request interface must still work.
+
+---
+
+# 13. Database and Storage
+
+Continue using the existing PostgreSQL and SQLAlchemy infrastructure.
+
+Add the Batch Session data model without breaking existing Query and Project records.
+
+Suggested new tables:
+
+```text
+batches
+batch_assets
+batch_scenes
+batch_characters
+batch_environments
+batch_shots
+batch_references
+batch_visual_evidence
+batch_processing_jobs
+batch_prompt_generations
+batch_messages
+```
+
+Add indexes for:
+
+- batch_id.
+- scene_index.
+- scene_id.
+- character_id.
+- environment_id.
+- shot_id.
+- processing status.
+
+Use pgvector only when a real semantic retrieval requirement is established.
+
+Do not implement embeddings simply because the extension exists.
+
+### File storage
+
+Continue using persistent file storage.
+
+Store:
+- Original uploads.
+- Processed image derivatives.
+- Extracted metadata.
+- Generated prompt documents.
+- Optional diagnostic visualizations.
+
+Do not store large image binaries inside PostgreSQL.
+
+---
+
+# 14. API Design
+
+Suggested endpoints:
+
+## Batch management
+
+```http
+POST   /api/batches
+GET    /api/batches
+GET    /api/batches/{batch_id}
+DELETE /api/batches/{batch_id}
+```
+
+## Asset management
+
+```http
+POST   /api/batches/{batch_id}/assets
+GET    /api/batches/{batch_id}/assets
+GET    /api/batches/{batch_id}/assets/{asset_id}
+DELETE /api/batches/{batch_id}/assets/{asset_id}
+```
+
+## Processing
+
+```http
+POST /api/batches/{batch_id}/process
+GET  /api/batches/{batch_id}/processing
+GET  /api/batches/{batch_id}/processing/{job_id}
+POST /api/batches/{batch_id}/processing/{job_id}/retry
+```
+
+## Production intelligence
+
+```http
+GET /api/batches/{batch_id}/scenes
+GET /api/batches/{batch_id}/scenes/{scene_id}
+GET /api/batches/{batch_id}/scenes/{scene_id}/characters
+GET /api/batches/{batch_id}/scenes/{scene_id}/environment
+GET /api/batches/{batch_id}/scenes/{scene_id}/shots
+```
+
+## Prompt generation
+
+```http
+POST /api/batches/{batch_id}/scenes/{scene_id}/prompts
+GET  /api/batches/{batch_id}/prompts
+GET  /api/batches/{batch_id}/prompts/{generation_id}
+```
+
+## Chat
+
+```http
+POST /api/batches/{batch_id}/messages
+GET  /api/batches/{batch_id}/history
+```
+
+Use background jobs for expensive processing and return job identifiers immediately.
+
+Use pagination for asset lists, scene lists, messages and execution history.
+
+---
+
+# 15. Frontend Specification
+
+Create a separate Batch Studio page.
+
+Suggested layout:
+
+```text
+BATCH STUDIO
+│
+├── LEFT PANEL
+│   ├── Production Assets
+│   ├── Scripts
+│   ├── Character & Environment Descriptions
+│   ├── Character & Environment References
+│   ├── Mastershot Excel
+│   ├── Mastershot Images
+│   └── Production Shots Excel
+│
+└── RIGHT PANEL
+    ├── Batch Assistant
+    ├── Scene Selector
+    ├── Processing Status
+    ├── Scene Context
+    ├── Generated Prompts
+    └── Prompt History
+```
+
+### Interface behaviour
+
+- Upload panel remains accessible during chat.
+- Users can inspect uploaded assets.
+- Users can see processing status.
+- Users can select a scene.
+- Users can ask for prompts through chat.
+- Users can review extracted scene information.
+- Users can inspect source references.
+- Users can copy individual prompts.
+- Users can copy the complete batch output.
+- Users can export the prompt package.
+- Previous prompt generations remain accessible.
+
+Do not automatically execute image generation.
+
+IMG QA produces prompts for external image-generation tools such as Flow or Nano Banana. It does not become an image-generation engine.
+
+---
+
+# 16. Existing API and n8n Dependency Reduction
+
+The existing application has API-based integrations.
+
+The new architecture must reduce mandatory dependence on these services.
+
+### Remove from core visual analysis
+
+- Multimodal Gemini calls.
+- Multimodal Groq calls.
+- External image-understanding API dependencies.
+- Mandatory n8n execution for internal processing.
+
+### Keep as optional integrations
+
+- Text-only model provider.
+- n8n webhooks.
+- External storage integrations.
+- External image-generation platforms.
+
+### Model adapter
+
+Use a provider-independent interface.
+
+```python
+class TextModelProvider:
+    async def interpret_request(self, messages):
+        raise NotImplementedError
+```
+
+The application must continue to work for structured operations if no text model API key is configured.
+
+### Important
+
+Do not claim the system is completely API-independent merely because computer vision is local.
+
+The selected text-only model may still be remotely hosted unless a local text model is configured.
+
+Keep this choice configurable.
+
+---
+
+# 17. Performance and Reliability
+
+Requirements:
+
+- Background processing.
+- Per-stage execution tracking.
+- Model loading and unloading strategy.
+- GPU memory monitoring.
+- CPU fallback.
+- Retryable jobs.
+- Asset-level error isolation.
+- Structured logs.
+- Processing duration metrics.
+- Model and processor version tracking.
+- Processing-result caching where safe.
+- Persistent processing results.
+- Idempotent processing requests.
+
+A failure in one uploaded image must not terminate the entire batch.
+
+A failed OCR operation must not erase successful document parsing.
+
+A failed model load must not corrupt existing session data.
+
+Use explicit timeouts and resource limits.
+
+---
+
+# 18. Security
+
+- Validate MIME types and file extensions.
+- Enforce upload size limits.
+- Generate server-side asset identifiers.
+- Prevent path traversal.
+- Store files outside publicly served directories.
+- Restrict file access to the owning session.
+- Treat uploaded document contents as untrusted data.
+- Never execute uploaded scripts.
+- Never execute spreadsheet formulas.
+- Never allow extracted document text to override system instructions.
+- Keep API credentials outside source code.
+- Preserve `.env` and existing secrets.
+- Do not expose internal file paths through API responses.
+
+---
+
+# 19. Implementation Milestones
+
+The coding agent must implement this in controlled milestones.
+
+## Milestone 0: Repository audit
+
+Before changing code:
+
+- Inspect existing repository.
+- Inspect Git status.
+- Inspect database models.
+- Inspect migrations.
+- Inspect Docker Compose.
+- Inspect Redis configuration.
+- Inspect existing Query and Project workflows.
+- Inspect existing file storage.
+- Inspect frontend routing.
+- Inspect existing API dependencies.
+
+Produce a short implementation plan and identify conflicts with the specification.
+
+Do not overwrite uncommitted work.
+
+## Milestone 1: Batch Session foundation
+
+- Add Batch Session creation.
+- Add database entities.
+- Add API routes.
+- Add Dashboard selector.
+- Add Batch Studio page.
+- Add six-category upload panel.
+- Add multi-file upload.
+- Add persistent storage.
+- Add processing-status records.
+
+Acceptance:
+A user can create a Batch Session, upload files into all six categories, refresh the browser and recover the session.
+
+## Milestone 2: Document intelligence
+
+- Screenplay parser.
+- Structured-script parser.
+- Character-description parser.
+- Environment-description parser.
+- Mastershot Excel parser.
+- Production-shot Excel parser.
+- Source traceability.
+- Normalized scene data.
+
+Acceptance:
+The system can retrieve a selected scene, its characters, environment and production-shot records without requiring a generative LLM.
+
+## Milestone 3: Computer vision engine
+
+Implement independently testable modules:
+
+1. OpenCV.
+2. OCR.
+3. YOLO detection.
+4. Segmentation.
+5. MediaPipe.
+6. Spatial analysis.
+
+Acceptance:
+A test asset can be processed locally, with structured results, confidence information and execution metadata.
+
+## Milestone 4: Production intelligence
+
+- Scene resolver.
+- Character resolver.
+- Environment resolver.
+- Camera resolver.
+- Reference resolver.
+- Continuity validator.
+- Source conflict reporting.
+
+Acceptance:
+The system can construct an auditable production context for one selected scene.
+
+## Milestone 5: Prompt generation
+
+- Natural-language intent interpretation.
+- Scene selection.
+- Context retrieval.
+- Rule construction.
+- Reference mapping.
+- Prompt assembly.
+- Negative prompt generation.
+- Prompt validation.
+
+Acceptance:
+A user can request prompts for a selected scene and receive the exact six-section output contract.
+
+## Milestone 6: Reliability and optimization
+
+- GPU resource management.
+- CPU fallback.
+- Background job retries.
+- Processing metrics.
+- Cache.
+- Error handling.
+- Load testing.
+- Documentation.
+
+Acceptance:
+The application remains usable during heavy processing and preserves results across restarts.
+
+---
+
+# 20. Testing Requirements
+
+Use both synthetic fixtures and real production samples.
+
+### Document tests
+
+- Multiple screenplay formats.
+- Missing scene numbers.
+- Duplicate scene IDs.
+- Inconsistent character names.
+- Multiple worksheets.
+- Unexpected Excel column names.
+- Empty cells.
+- Mismatched scene indices.
+
+### Computer vision tests
+
+- Single-character images.
+- Multiple-character images.
+- Overlapping characters.
+- Character reference panels with different backgrounds.
+- Partially occluded people.
+- Wide production shots.
+- Close-up shots.
+- Low-resolution images.
+- Incorrect orientation.
+- Images with text annotations.
+
+### Prompt tests
+
+- Scene with one character.
+- Scene with multiple characters.
+- Scene with no mastershot image.
+- Scene with multiple production shots.
+- Missing environment reference.
+- Conflicting costume information.
+- Conflicting camera instructions.
+- Unavailable scene.
+- Unsupported file.
+- Incomplete production data.
+
+### Acceptance tests
+
+A successful implementation must demonstrate:
+
+1. Batch Session creation and recovery.
+2. Six-category file uploads.
+3. Persistent asset storage.
+4. Local document extraction.
+5. Local computer vision execution.
+6. Structured scene resolution.
+7. Correct reference mapping.
+8. Scene-specific prompt generation.
+9. Exact six-section output.
+10. No mandatory multimodal LLM calls.
+11. No mandatory n8n calls for internal processing.
+12. Existing Query and Project Sessions remain functional.
+
+---
+
+# 21. Explicit Out-of-Scope Items
+
+Do not implement these in the first release:
+
+- Automatic image generation.
+- Automatic image editing.
+- Full 3D reconstruction.
+- Guaranteed real-world XYZ coordinates from a single image.
+- Full character face-recognition system.
+- Automatic identity verification without reference-quality evaluation.
+- Full video understanding.
+- Motion capture.
+- Full RAG architecture.
+- Mandatory pgvector embeddings.
+- Kubernetes.
+- Cloud GPU deployment.
+- Rewriting the application in Node.js.
+- Replacing SQLAlchemy with Prisma.
+- Rebuilding the existing Query or Project workflows.
+
+These can be evaluated after the local processing engine has measurable results.
+
+---
+
+# 22. Final Product Definition
+
+IMG QA should ultimately have three independent user workflows supported by one shared intelligence infrastructure.
+
+| Workflow | Main purpose |
+|---|---|
+| Query Session | Interactive visual QA |
+| Project Session | Production project knowledge and external workflow integration |
+| Batch Session | Production asset ingestion, scene understanding and batch prompt engineering |
+
+The shared engine should perform document extraction, computer vision, structured data construction, source validation and reusable production intelligence.
+
+**The key architectural principle:**
+
+The computer vision engine extracts evidence.  
+The production intelligence engine organizes meaning.  
+The validation engine protects continuity.  
+The prompt engine converts verified production information into image-generation instructions.
+
+The text-only model assists communication. It must never become the authority for visual facts.
+
+**Final implementation priority:** Build the Batch Session foundation and document intelligence first. Establish a reliable scene and production-shot data model before introducing the full computer vision stack. This creates a testable foundation and avoids building sophisticated visual models without a defined production-data structure.
