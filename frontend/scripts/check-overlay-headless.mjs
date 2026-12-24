@@ -202,6 +202,14 @@ for (const scope of ["query", "batch"]) {
     const screenshotPath = join(shotsDir, `${scope}-${record.name}.png`);
     const shot = await send("Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
     await writeFile(screenshotPath, Buffer.from(shot.data, "base64"));
+    const sourceHashAfter = sha256(await readFile(record.path));
+    const assetPath = scope === "query"
+      ? `/api/sessions/${created.sessions[0]}/images/${record.assetId}`
+      : `/api/batches/${created.batches[0]}/assets/${record.assetId}`;
+    const servedHashAfter = sha256(new Uint8Array(await (await fetch(`${apiBase}${assetPath}`)).arrayBuffer()));
+    if (sourceHashAfter !== record.sourceHash || servedHashAfter !== record.servedHash) {
+      throw new Error(`${scope}/${record.name}: image hash changed during screenshot proof (source ${record.sourceHash} -> ${sourceHashAfter}; served ${record.servedHash} -> ${servedHashAfter})`);
+    }
 
     const hideSelectedCheck = await evaluate(`(async () => {
       const image = ${imageExpression(record.assetId)};
@@ -222,7 +230,7 @@ for (const scope of ["query", "batch"]) {
     if (metrics.maxError > 2) throw new Error("screen corner error exceeds tolerance");
     const warnings = consoleMessages.filter(message => /validateDOMNesting|cannot appear as a descendant|react does not recognize/i.test(message));
     if (warnings.length) throw new Error(`${scope}/${record.name}: React warning(s): ${warnings.join(" | ")}`);
-    process.stdout.write(`${JSON.stringify({ scope, name: record.name, screenshotPath, status: record.evidence.run.status, accepted: record.evidence.detections.length, rejected: record.evidence.filtered_detections.length, selected: setup.selectedId, image: metrics, sourceHash: record.sourceHash, servedHash: record.servedHash, consoleWarnings: warnings.length })}\n`);
+    process.stdout.write(`${JSON.stringify({ scope, name: record.name, screenshotPath, status: record.evidence.run.status, accepted: record.evidence.detections.length, rejected: record.evidence.filtered_detections.length, selected: setup.selectedId, image: metrics, sourceHashBefore: record.sourceHash, sourceHashAfter, servedHashBefore: record.servedHash, servedHashAfter, consoleWarnings: warnings.length })}\n`);
   }
   if (rejectedShownInScope === 0) throw new Error(`${scope}: no real rejected detections were available to verify`);
   socket.close();
