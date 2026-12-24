@@ -18,8 +18,10 @@ from app.services.ingest.classifier import (
     URL_RE,
     _extract_rich_text,
     _json_category,
+    classify_sheet_plan,
     classify_table,
     classify_text,
+    classify_type_value,
     decode_text,
     extra_columns,
     map_dict,
@@ -94,6 +96,122 @@ def _clean_value(value) -> str | None:
         value = int(value)
     text = str(value).strip()
     return text or None
+
+
+def _as_int(value) -> int | None:
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        return int(value) if value.is_integer() else None
+    text = str(value).strip()
+    if not text:
+        return None
+    if re.fullmatch(r"[+-]?0*\d+", text):
+        return int(text)
+    if re.fullmatch(r"[+-]?0*\d+\.0+", text):
+        return int(float(text))
+    return None
+
+
+def _plain_key(value) -> str | None:
+    text = _clean_value(value)
+    if text is None:
+        return None
+    collapsed = " ".join(text.split()).casefold()
+    return collapsed or None
+
+
+_SCENE_ID_RE = re.compile(r"^(?:scene|sc|s)?[\s._\-]*0*(\d+)$", re.I)
+_SHOT_ID_RE = re.compile(r"^(?:shot|sh)[\s._\-]*0*(\d+)$", re.I)
+_MASTER_ID_RE = re.compile(r"^(?:master[\s._\-]*shot|mastershot|ms|m)?[\s._\-]*0*(\d+)$", re.I)
+_COMPOSITE_SHOT_RE = re.compile(
+    r"^(?:(?:scene|sc|s)[\s._\-]*0*(\d+)[\s._\-]*)?"
+    r"(?:shot|sh)[\s._\-]*0*(\d+)$",
+    re.I,
+)
+
+
+def _normalize_scene_key(value) -> tuple | None:
+    number = _as_int(value)
+    if number is not None:
+        return ("scene", number)
+    text = _clean_value(value)
+    if text is None:
+        return None
+    if text.lower().startswith(("sh", "shot")):
+        return None
+    match = _SCENE_ID_RE.fullmatch(text)
+    if match:
+        return ("scene", int(match.group(1)))
+    return ("scene_raw", " ".join(text.split()).casefold())
+
+
+def _normalize_shot_key(value) -> tuple | None:
+    number = _as_int(value)
+    if number is not None:
+        return ("shot", number)
+    text = _clean_value(value)
+    if text is None:
+        return None
+    composite = _COMPOSITE_SHOT_RE.fullmatch(text)
+    if composite and composite.group(2) is not None:
+        return ("shot", int(composite.group(2)))
+    match = _SHOT_ID_RE.fullmatch(text)
+    if match:
+        return ("shot", int(match.group(1)))
+    return ("shot_raw", " ".join(text.split()).casefold())
+
+
+def _normalize_master_key(value) -> tuple | None:
+    number = _as_int(value)
+    if number is not None:
+        return ("master", number)
+    text = _clean_value(value)
+    if text is None:
+        return None
+    match = _MASTER_ID_RE.fullmatch(text)
+    if match:
+        return ("master", int(match.group(1)))
+    return ("master_raw", " ".join(text.split()).casefold())
+
+
+_SHOT_ID_SCENE_RE = re.compile(
+    r"^\s*(.+?)[\s._\-]*(?:shot|sh)[\s._\-]*\d+\s*$",
+    re.I,
+)
+
+
+def _scene_ref_from_shot_id(value) -> str | None:
+    text = _clean_value(value)
+    if not text:
+        return None
+    match = _SHOT_ID_SCENE_RE.match(text)
+    if not match:
+        return None
+    prefix = match.group(1).strip(" ._-")
+    if prefix and re.search(r"\d", prefix):
+        return prefix
+    return None
+
+
+def _number_or_original(value):
+    cleaned = _clean_value(value)
+    if cleaned is None:
+        return None
+    number = _as_int(cleaned)
+    return number if number is not None else cleaned
+
+
+def _normalize_take_key(value) -> tuple | None:
+    number = _as_int(value)
+    if number is not None:
+        return ("take", number)
+    text = _clean_value(value)
+    if text is None:
+        return None
+    return ("take_raw", " ".join(text.split()).casefold())
 
 
 def _split_tokens(value) -> list[str]:
@@ -266,8 +384,14 @@ def _coerce_files(files) -> list[tuple[str, bytes]]:
 
 # ------------------------------------------------------------ raw extraction
 
-def _character_record(values: dict, extra: dict, links: list[dict], source: dict) -> dict:
-    return {
+def _character_record(
+    values: dict,
+    extra: dict,
+    links: list[dict],
+    source: dict,
+    formula_fields: dict | None = None,
+) -> dict:
+    record = {
         "id": _clean_value(values.get("id")),
         "name": _clean_value(values.get("name")),
         "appearance": _clean_value(values.get("appearance")),
@@ -277,10 +401,19 @@ def _character_record(values: dict, extra: dict, links: list[dict], source: dict
         "extra": extra,
         "source": source,
     }
+    if formula_fields:
+        record["formula_fields"] = dict(formula_fields)
+    return record
 
 
-def _environment_record(values: dict, extra: dict, links: list[dict], source: dict) -> dict:
-    return {
+def _environment_record(
+    values: dict,
+    extra: dict,
+    links: list[dict],
+    source: dict,
+    formula_fields: dict | None = None,
+) -> dict:
+    record = {
         "id": _clean_value(values.get("id")),
         "name": _clean_value(values.get("name")),
         "layout": _clean_value(values.get("layout")),
@@ -290,10 +423,18 @@ def _environment_record(values: dict, extra: dict, links: list[dict], source: di
         "extra": extra,
         "source": source,
     }
+    if formula_fields:
+        record["formula_fields"] = dict(formula_fields)
+    return record
 
 
-def _scene_record(values: dict, extra: dict, source: dict) -> dict:
-    return {
+def _scene_record(
+    values: dict,
+    extra: dict,
+    source: dict,
+    formula_fields: dict | None = None,
+) -> dict:
+    record = {
         "scene": _clean_value(values.get("scene")),
         "heading": _clean_value(values.get("heading")),
         "location": _clean_value(values.get("location")),
@@ -302,10 +443,19 @@ def _scene_record(values: dict, extra: dict, source: dict) -> dict:
         "extra": extra,
         "source": source,
     }
+    if formula_fields:
+        record["formula_fields"] = dict(formula_fields)
+    return record
 
 
-def _master_record(values: dict, extra: dict, links: list[dict], source: dict) -> dict:
-    return {
+def _master_record(
+    values: dict,
+    extra: dict,
+    links: list[dict],
+    source: dict,
+    formula_fields: dict | None = None,
+) -> dict:
+    record = {
         "id": _clean_value(values.get("id")),
         "scene": _clean_value(values.get("scene")),
         "prompt": _clean_value(values.get("prompt")),
@@ -313,15 +463,33 @@ def _master_record(values: dict, extra: dict, links: list[dict], source: dict) -
         "extra": extra,
         "source": source,
     }
+    if formula_fields:
+        record["formula_fields"] = dict(formula_fields)
+    return record
 
 
-def _production_record(values: dict, extra: dict, links: list[dict], source: dict) -> dict:
-    return {
-        "scene": _clean_value(values.get("scene")),
-        "shot": _clean_value(values.get("shot")),
+def _production_record(
+    values: dict,
+    extra: dict,
+    links: list[dict],
+    source: dict,
+    formula_fields: dict | None = None,
+) -> dict:
+    shot_id = _clean_value(values.get("shot"))
+    raw_scene = _clean_value(values.get("scene"))
+    raw = {
+        "scene": raw_scene,
+        "characters": _split_tokens(values.get("characters")),
+        "environment": _clean_value(values.get("environment")),
+        "master_shot_ref": _clean_value(values.get("master_shot_ref")),
+    }
+    scene_ref = raw_scene or _scene_ref_from_shot_id(shot_id)
+    record = {
+        "scene": scene_ref,
+        "shot": shot_id,
         "take": _clean_value(values.get("take")),
         "master_shot_ref": _clean_value(values.get("master_shot_ref")),
-        "characters": _split_tokens(values.get("characters")),
+        "characters": list(raw["characters"]),
         "environment": _clean_value(values.get("environment")),
         "props": _split_tokens(values.get("props")),
         "lighting": _clean_value(values.get("lighting")),
@@ -329,23 +497,67 @@ def _production_record(values: dict, extra: dict, links: list[dict], source: dic
         "camera_movement": _clean_value(values.get("camera_movement")),
         "camera_angle": _clean_value(values.get("camera_angle")),
         "prompt": _clean_value(values.get("prompt")),
+        "raw": raw,
         "links": links,
         "extra": extra,
         "source": source,
     }
+    if formula_fields:
+        record["formula_fields"] = dict(formula_fields)
+    return record
 
 
-def _store_record(store: dict, kind: str, values: dict, extra: dict, links, source: dict) -> None:
+def _store_record(
+    store: dict,
+    kind: str,
+    values: dict,
+    extra: dict,
+    links,
+    source: dict,
+    formula_fields: dict | None = None,
+) -> None:
     if kind == "characters":
-        store["characters"].append(_character_record(values, extra, links, source))
+        store["characters"].append(
+            _character_record(values, extra, links, source, formula_fields)
+        )
     elif kind == "environments":
-        store["environments"].append(_environment_record(values, extra, links, source))
+        store["environments"].append(
+            _environment_record(values, extra, links, source, formula_fields)
+        )
     elif kind == "scenes":
-        store["scenes"].append(_scene_record(values, extra, source))
+        store["scenes"].append(
+            _scene_record(values, extra, source, formula_fields)
+        )
     elif kind == "master_shots":
-        store["master_shots"].append(_master_record(values, extra, links, source))
+        store["master_shots"].append(
+            _master_record(values, extra, links, source, formula_fields)
+        )
     elif kind == "production_shots":
-        store["production_shots"].append(_production_record(values, extra, links, source))
+        store["production_shots"].append(
+            _production_record(values, extra, links, source, formula_fields)
+        )
+
+
+REQUIRED_GAP_FIELDS = {"scene", "shot", "characters", "environment", "prompt"}
+
+
+def _gap_level(field: str) -> str:
+    return "required" if field in REQUIRED_GAP_FIELDS else "optional"
+
+
+def _group_gaps(gaps: list[dict]) -> list[dict]:
+    grouped: list[dict] = []
+    by_key: dict[tuple, dict] = {}
+    for gap in gaps:
+        key = gap.pop("_group", None)
+        if key is not None and key in by_key:
+            by_key[key]["items"].append(gap.get("item"))
+            continue
+        gap["items"] = [gap.get("item")]
+        if key is not None:
+            by_key[key] = gap
+        grouped.append(gap)
+    return grouped
 
 
 def _unclassified_gap(gaps: list[dict], filename: str, sheet=None, row=None) -> None:
@@ -354,8 +566,10 @@ def _unclassified_gap(gaps: list[dict], filename: str, sheet=None, row=None) -> 
         {
             "item": label,
             "field": "file_type",
+            "level": _gap_level("file_type"),
             "question": f"What type of file is '{label}'?",
             "source": _source(filename, sheet, row),
+            "_group": ("file_type", label),
         }
     )
 
@@ -380,14 +594,42 @@ def _handle_table(filename: str, data: bytes, ext: str, store: dict, gaps: list[
     for sheet in order:
         rows = by_sheet[sheet]
         headers = rows[0]["headers"]
-        kind = classify_table(headers, filename=filename, sheet=sheet)
-        if kind is None:
-            source = _source(filename, sheet, rows[0].get("row_number"))
-            _unclassified_gap(gaps, filename, sheet, rows[0].get("row_number"))
+        plan = classify_sheet_plan(
+            headers,
+            [record.get("row") or [] for record in rows],
+            filename=filename,
+            sheet=sheet,
+        )
+        if plan["mode"] == "none":
+            _unclassified_gap(
+                gaps,
+                filename,
+                sheet,
+                rows[0].get("row_number"),
+            )
             continue
-        mapping = map_fields(headers, ALIASES_BY_KIND[kind])
         for record in rows:
             row = record.get("row") or []
+            if plan["mode"] == "split":
+                type_idx = plan["type_index"]
+                type_value = row[type_idx] if type_idx < len(row) else ""
+                kind = classify_type_value(type_value)
+                if kind is None:
+                    label = f"{filename} [{sheet}] row {record.get('row_number')}"
+                    gaps.append(
+                        {
+                            "item": label,
+                            "field": "file_type",
+                            "level": _gap_level("file_type"),
+                            "question": f"What type of row is '{label}'?",
+                            "source": _source(filename, sheet, record.get("row_number")),
+                            "_group": ("file_type", label),
+                        }
+                    )
+                    continue
+            else:
+                kind = plan["kind"]
+            mapping = map_fields(headers, ALIASES_BY_KIND[kind])
             values = {
                 field: (row[index] if index < len(row) else "")
                 for field, index in mapping.items()
@@ -395,7 +637,29 @@ def _handle_table(filename: str, data: bytes, ext: str, store: dict, gaps: list[
             source = _source(filename, sheet, record.get("row_number"))
             extra = extra_columns(record, mapping)
             links = _collect_links(record.get("links") or [], None, source)
-            _store_record(store, kind, values, extra, links, source)
+            formula_fields: dict[str, str] = {}
+            for column_index, formula_text in (
+                record.get("uncached_formulas") or {}
+            ).items():
+                field = next(
+                    (
+                        mapped_field
+                        for mapped_field, index in mapping.items()
+                        if index + 1 == column_index
+                    ),
+                    None,
+                )
+                if field:
+                    formula_fields[field] = formula_text
+            _store_record(
+                store,
+                kind,
+                values,
+                extra,
+                links,
+                source,
+                formula_fields,
+            )
 
 
 # --------------------------------------------------------------- text files
@@ -704,30 +968,34 @@ def _conflict_value(value):
 
 def _identity_match(kind: str, group: dict, entry: dict) -> bool:
     if kind in ("characters", "environments"):
-        for field in ("id", "name"):
-            left = _clean_value(group.get(field))
-            right = _clean_value(entry.get(field))
-            if left and right and left == right:
-                return True
-        return False
+        left_id = _plain_key(group.get("id"))
+        right_id = _plain_key(entry.get("id"))
+        if left_id and right_id:
+            return left_id == right_id
+        left_name = _plain_key(group.get("name"))
+        right_name = _plain_key(entry.get("name"))
+        return bool(left_name and right_name and left_name == right_name)
     if kind == "scenes":
-        left = _clean_value(group.get("scene"))
-        right = _clean_value(entry.get("scene"))
+        left = _normalize_scene_key(group.get("scene"))
+        right = _normalize_scene_key(entry.get("scene"))
         return bool(left and right and left == right)
     if kind == "master_shots":
-        left = _clean_value(group.get("id"))
-        right = _clean_value(entry.get("id"))
+        left = _normalize_master_key(group.get("id"))
+        right = _normalize_master_key(entry.get("id"))
         return bool(left and right and left == right)
     if kind == "production_shots":
-        pair_left = (
-            _clean_value(group.get("scene")),
-            _clean_value(group.get("shot")),
+        scene_left = _normalize_scene_key(group.get("scene"))
+        scene_right = _normalize_scene_key(entry.get("scene"))
+        shot_left = _normalize_shot_key(group.get("shot"))
+        shot_right = _normalize_shot_key(entry.get("shot"))
+        take_left = _normalize_take_key(group.get("take"))
+        take_right = _normalize_take_key(entry.get("take"))
+        return bool(
+            shot_left
+            and scene_left == scene_right
+            and shot_left == shot_right
+            and take_left == take_right
         )
-        pair_right = (
-            _clean_value(entry.get("scene")),
-            _clean_value(entry.get("shot")),
-        )
-        return bool(all(pair_left) and pair_left == pair_right)
     return False
 
 
@@ -768,6 +1036,13 @@ def _merge_entries(
             group = {field: entry.get(field) for field in fields}
             group["links"] = list(entry.get("links") or [])
             group["extra"] = dict(entry.get("extra") or {})
+            if "raw" in entry:
+                group["raw"] = {
+                    key: (list(value) if isinstance(value, list) else value)
+                    for key, value in (entry.get("raw") or {}).items()
+                }
+            if entry.get("formula_fields"):
+                group["formula_fields"] = dict(entry["formula_fields"])
             group["source"] = entry["source"]
             group["_field_sources"] = {
                 field: entry["source"]
@@ -799,6 +1074,14 @@ def _merge_entries(
                         ],
                     }
                 )
+        if "raw" in matched and "raw" in entry:
+            for key, value in (entry.get("raw") or {}).items():
+                if _is_missing(matched["raw"].get(key)) and not _is_missing(value):
+                    matched["raw"][key] = list(value) if isinstance(value, list) else value
+        if entry.get("formula_fields"):
+            matched.setdefault("formula_fields", {})
+            for key, value in entry["formula_fields"].items():
+                matched["formula_fields"].setdefault(key, value)
         for link in entry.get("links") or []:
             key = (
                 link.get("url"),
@@ -844,14 +1127,31 @@ def _missing_question(field: str, item: str) -> str:
 
 def _add_missing_gaps(kind: str, group: dict, gaps: list[dict]) -> None:
     item = _item_label(kind, group)
+    formula_fields = group.get("formula_fields") or {}
     for field in SCHEMA_FIELDS[kind]:
         if _is_missing(group.get(field)):
+            if field in formula_fields:
+                label = FIELD_GAP_NAMES.get(field, field.replace("_", " "))
+                question = (
+                    f"The {label} for {item} uses an Excel formula "
+                    f"({formula_fields[field]}) with no saved result; "
+                    f"what should the {label} be?"
+                )
+            else:
+                question = _missing_question(field, item)
             gaps.append(
                 {
                     "item": item,
                     "field": field,
-                    "question": _missing_question(field, item),
+                    "level": _gap_level(field),
+                    "question": question,
                     "source": group["source"],
+                    "_group": (
+                        "missing",
+                        kind,
+                        field,
+                        formula_fields.get(field),
+                    ),
                 }
             )
 
@@ -868,38 +1168,58 @@ def _canonical(group: dict | None) -> str | None:
     return None
 
 
-def _build_index(groups: list[dict], *fields: str) -> dict:
-    index: dict[str, list[dict]] = {}
+def _build_index(groups: list[dict], *fields: str, normalizer=_plain_key) -> dict:
+    index: dict[object, list[dict]] = {}
     for group in groups:
         for field in fields:
-            value = _clean_value(group.get(field))
-            if value and group not in index.get(value, []):
-                index.setdefault(value, []).append(group)
+            key = normalizer(group.get(field))
+            if key is None:
+                continue
+            bucket = index.setdefault(key, [])
+            if group not in bucket:
+                bucket.append(group)
     return index
 
 
-def _lookup(token, by_id: dict, by_name: dict | None = None) -> dict | None:
-    token = _clean_value(token)
-    if not token:
-        return None
+def _lookup(
+    token,
+    by_id: dict,
+    by_name: dict | None = None,
+    id_normalizer=_plain_key,
+    name_normalizer=_plain_key,
+) -> dict | None:
     matches: list[dict] = []
-    for group in by_id.get(token, []):
-        if group not in matches:
-            matches.append(group)
-    if by_name:
-        for group in by_name.get(token, []):
+    id_key = id_normalizer(token)
+    if id_key is not None:
+        for group in by_id.get(id_key, []):
             if group not in matches:
                 matches.append(group)
+    if by_name:
+        name_key = name_normalizer(token)
+        if name_key is not None:
+            for group in by_name.get(name_key, []):
+                if group not in matches:
+                    matches.append(group)
     return matches[0] if len(matches) == 1 else None
 
 
-def _link_gap(item: str, field: str, token: str, source: dict, gaps: list[dict], noun: str) -> None:
+def _link_gap(
+    item: str,
+    field: str,
+    token: str,
+    source: dict,
+    gaps: list[dict],
+    noun: str,
+    kind: str = "",
+) -> None:
     gaps.append(
         {
             "item": item,
             "field": field,
+            "level": _gap_level(field),
             "question": f"Which {noun} does '{token}' refer to in {item}?",
             "source": source,
+            "_group": ("link", kind, field, noun, str(token)),
         }
     )
 
@@ -917,8 +1237,8 @@ def _resolve_all(
     char_by_name = _build_index(characters, "name")
     env_by_id = _build_index(environments, "id")
     env_by_name = _build_index(environments, "name")
-    scene_by_id = _build_index(scenes, "scene")
-    master_by_id = _build_index(masters, "id")
+    scene_by_id = _build_index(scenes, "scene", normalizer=_normalize_scene_key)
+    master_by_id = _build_index(masters, "id", normalizer=_normalize_master_key)
 
     for scene in scenes:
         raw_tokens = scene.get("characters") or []
@@ -928,7 +1248,15 @@ def _resolve_all(
             for token in raw_tokens:
                 match = _lookup(token, char_by_id, char_by_name)
                 if match is None:
-                    _link_gap(item, "characters", str(token), scene["source"], gaps, "character")
+                    _link_gap(
+                        item,
+                        "characters",
+                        str(token),
+                        scene["source"],
+                        gaps,
+                        "character",
+                        "scenes",
+                    )
                     continue
                 canonical = _canonical(match)
                 if canonical and canonical not in resolved:
@@ -939,9 +1267,17 @@ def _resolve_all(
         raw_scene = master.get("scene")
         if not _is_missing(raw_scene):
             item = _item_label("master_shots", master)
-            match = _lookup(raw_scene, scene_by_id)
+            match = _lookup(raw_scene, scene_by_id, None, _normalize_scene_key)
             if match is None:
-                _link_gap(item, "scene", str(raw_scene), master["source"], gaps, "scene")
+                _link_gap(
+                    item,
+                    "scene",
+                    str(raw_scene),
+                    master["source"],
+                    gaps,
+                    "scene",
+                    "master_shots",
+                )
                 master["scene"] = None
             else:
                 master["scene"] = _canonical(match)
@@ -952,9 +1288,17 @@ def _resolve_all(
         item = _item_label("production_shots", production)
         raw_scene = production.get("scene")
         if not _is_missing(raw_scene):
-            match = _lookup(raw_scene, scene_by_id)
+            match = _lookup(raw_scene, scene_by_id, None, _normalize_scene_key)
             if match is None:
-                _link_gap(item, "scene", str(raw_scene), production["source"], gaps, "scene")
+                _link_gap(
+                    item,
+                    "scene",
+                    str(raw_scene),
+                    production["source"],
+                    gaps,
+                    "scene",
+                    "production_shots",
+                )
                 production["scene"] = None
             else:
                 production["scene"] = _canonical(match)
@@ -963,7 +1307,7 @@ def _resolve_all(
 
         raw_master = production.get("master_shot_ref")
         if not _is_missing(raw_master):
-            match = _lookup(raw_master, master_by_id)
+            match = _lookup(raw_master, master_by_id, None, _normalize_master_key)
             if match is None:
                 _link_gap(
                     item,
@@ -972,6 +1316,7 @@ def _resolve_all(
                     production["source"],
                     gaps,
                     "master shot",
+                    "production_shots",
                 )
                 production["master_shot_ref"] = None
             else:
@@ -983,7 +1328,15 @@ def _resolve_all(
         if not _is_missing(raw_env):
             match = _lookup(raw_env, env_by_id, env_by_name)
             if match is None:
-                _link_gap(item, "environment", str(raw_env), production["source"], gaps, "environment")
+                _link_gap(
+                    item,
+                    "environment",
+                    str(raw_env),
+                    production["source"],
+                    gaps,
+                    "environment",
+                    "production_shots",
+                )
                 production["environment"] = None
             else:
                 production["environment"] = _canonical(match)
@@ -995,7 +1348,15 @@ def _resolve_all(
         for token in raw_tokens:
             match = _lookup(token, char_by_id, char_by_name)
             if match is None:
-                _link_gap(item, "characters", str(token), production["source"], gaps, "character")
+                _link_gap(
+                    item,
+                    "characters",
+                    str(token),
+                    production["source"],
+                    gaps,
+                    "character",
+                    "production_shots",
+                )
                 continue
             canonical = _canonical(match)
             if canonical and canonical not in resolved_chars:
@@ -1008,10 +1369,13 @@ def _resolve_all(
 def _entity_output(kind: str, group: dict) -> dict:
     fields = SCHEMA_FIELDS[kind]
     if kind == "production_shots":
+        shot_id = _clean_value(group.get("shot"))
+        shot_index = docs.parse_shot_index(shot_id) if shot_id else None
         result = {
             "scene": group.get("scene"),
-            "shot": group.get("shot"),
-            "take": group.get("take"),
+            "shot": shot_index if shot_index is not None else _number_or_original(shot_id),
+            "shot_id": shot_id,
+            "take": _number_or_original(group.get("take")),
             "master_shot_ref": group.get("master_shot_ref"),
             "characters": list(group.get("characters") or []),
             "environment": group.get("environment"),
@@ -1023,6 +1387,7 @@ def _entity_output(kind: str, group: dict) -> dict:
                 "angle": group.get("camera_angle"),
             },
             "prompt": group.get("prompt"),
+            "raw": dict(group.get("raw") or {}),
             "links": list(group.get("links") or []),
         }
     else:
@@ -1067,6 +1432,7 @@ def build_project(files) -> dict:
         for group in merged[kind]:
             _add_missing_gaps(kind, group, gaps)
     _resolve_all(merged, gaps)
+    gaps = _group_gaps(gaps)
 
     return {
         "schema": "project.v1",

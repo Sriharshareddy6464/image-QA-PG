@@ -13,6 +13,7 @@ import json
 import subprocess
 import sys
 import tempfile
+import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -356,13 +357,14 @@ def check_ingest_project(c: Checker) -> None:
         repr(master1),
     )
 
-    shots = {item.get("shot"): item for item in project["production_shots"]}
+    shots = {item.get("shot_id"): item for item in project["production_shots"]}
     shot1 = shots.get("SC01_SH01")
     c.check(
         "production shot full linked record and extra",
         bool(shot1)
         and shot1["scene"] == "1"
-        and shot1["take"] == "1"
+        and shot1["shot"] == 1
+        and shot1["take"] == 1
         and shot1["master_shot_ref"] == "M1"
         and shot1["characters"] == ["CH1"]
         and shot1["environment"] == "ENV1"
@@ -532,6 +534,748 @@ def check_ingest_project(c: Checker) -> None:
         )
 
 
+def workbook_bytes(sheets: list[tuple[str, list[list[str]]]]) -> bytes:
+    workbook = Workbook()
+    workbook.remove(workbook.active)
+    for title, rows in sheets:
+        sheet = workbook.create_sheet(title)
+        for row in rows:
+            sheet.append(row)
+    buffer = io.BytesIO()
+    workbook.save(buffer)
+    return buffer.getvalue()
+
+
+def check_ing2_classification(c: Checker) -> None:
+    tabs_book = workbook_bytes(
+        [
+            (
+                "Characters",
+                [
+                    ["name", "appearance", "outfit", "prompt"],
+                    ["Maya", "short hair", "trench coat", "portrait"],
+                ],
+            ),
+            (
+                "Environments",
+                [
+                    ["name", "layout", "lighting", "prompt"],
+                    ["Neon alley", "narrow", "neon signs", "alley prompt"],
+                ],
+            ),
+        ]
+    )
+    tabs_project = build_project(
+        [{"filename": "Character_and_Environment_KB.xlsx", "data": tabs_book}]
+    )
+    c.check(
+        "ING2-1 workbook tabs classify by headers/sheet name not filename",
+        len(tabs_project["characters"]) == 1
+        and tabs_project["characters"][0]["name"] == "Maya"
+        and len(tabs_project["environments"]) == 1
+        and tabs_project["environments"][0]["name"] == "Neon alley",
+        repr(
+            {
+                "characters": tabs_project["characters"],
+                "environments": tabs_project["environments"],
+                "gaps": tabs_project["gaps"],
+            }
+        ),
+    )
+    c.check(
+        "ING2-1 classify_file reports both sheet kinds",
+        set(str(classify_file("Character_and_Environment_KB.xlsx", tabs_book)).split("+"))
+        == {"characters", "environments"},
+        repr(classify_file("Character_and_Environment_KB.xlsx", tabs_book)),
+    )
+
+    ambiguous_sheet_book = workbook_bytes(
+        [
+            (
+                "Characters",
+                [
+                    ["name", "description", "prompt"],
+                    ["Maya", "short hair", "portrait"],
+                ],
+            ),
+            (
+                "Environments",
+                [
+                    ["name", "description", "prompt"],
+                    ["Neon alley", "narrow brick alley", "alley prompt"],
+                ],
+            ),
+        ]
+    )
+    ambiguous_project = build_project(
+        [{"filename": "Character_and_Environment_KB.xlsx", "data": ambiguous_sheet_book}]
+    )
+    c.check(
+        "ING2-1 sheet name classifies when headers are ambiguous",
+        len(ambiguous_project["characters"]) == 1
+        and len(ambiguous_project["environments"]) == 1,
+        repr(
+            {
+                "characters": ambiguous_project["characters"],
+                "environments": ambiguous_project["environments"],
+            }
+        ),
+    )
+
+    headers_first_book = workbook_bytes(
+        [
+            (
+                "Characters",
+                [
+                    ["name", "layout", "lighting", "prompt"],
+                    ["Wrong tab label", "open", "moonlight", "env prompt"],
+                ],
+            )
+        ]
+    )
+    headers_first = build_project(
+        [{"filename": "characters.xlsx", "data": headers_first_book}]
+    )
+    c.check(
+        "ING2-1 headers override sheet name and filename",
+        len(headers_first["environments"]) == 1 and not headers_first["characters"],
+        repr(
+            {
+                "characters": headers_first["characters"],
+                "environments": headers_first["environments"],
+            }
+        ),
+    )
+
+    mixed_book = workbook_bytes(
+        [
+            (
+                "Knowledge",
+                [
+                    ["type", "name", "appearance", "outfit", "layout", "lighting", "prompt"],
+                    ["Character", "Maya", "short hair", "trench coat", "", "", "portrait"],
+                    ["Environment", "Neon alley", "", "", "narrow", "neon signs", "alley prompt"],
+                ],
+            )
+        ]
+    )
+    mixed_project = build_project(
+        [{"filename": "Character_and_Environment_KB.xlsx", "data": mixed_book}]
+    )
+    c.check(
+        "ING2-1 one tab with type column splits characters and environments",
+        len(mixed_project["characters"]) == 1
+        and mixed_project["characters"][0]["name"] == "Maya"
+        and len(mixed_project["environments"]) == 1
+        and mixed_project["environments"][0]["name"] == "Neon alley",
+        repr(
+            {
+                "characters": mixed_project["characters"],
+                "environments": mixed_project["environments"],
+                "gaps": mixed_project["gaps"],
+            }
+        ),
+    )
+
+    no_type_book = workbook_bytes(
+        [
+            (
+                "Knowledge",
+                [
+                    ["name", "appearance", "outfit", "layout", "lighting", "prompt"],
+                    ["Maya", "short hair", "trench coat", "", "", "portrait"],
+                    ["Neon alley", "", "", "narrow", "neon signs", "alley prompt"],
+                ],
+            )
+        ]
+    )
+    no_type_project = build_project(
+        [{"filename": "Character_and_Environment_KB.xlsx", "data": no_type_book}]
+    )
+    c.check(
+        "ING2-1 mixed tab without type column is a gap, not a guess",
+        not no_type_project["characters"]
+        and not no_type_project["environments"]
+        and any(
+            gap.get("field") == "file_type" and "Knowledge" in str(gap.get("item"))
+            for gap in no_type_project["gaps"]
+        ),
+        repr(
+            {
+                "characters": no_type_project["characters"],
+                "environments": no_type_project["environments"],
+                "gaps": no_type_project["gaps"],
+            }
+        ),
+    )
+
+
+def check_ing2_shot_identity(c: Checker) -> None:
+    files = [
+        {
+            "filename": "scenes.csv",
+            "data": b"scene,heading,location,time,characters\n1,INT. ALLEY - NIGHT,ALLEY,NIGHT,\n",
+        },
+        {
+            "filename": "production_shots.csv",
+            "data": (
+                b"scene,shot,take,prompt\n"
+                b"1,SC01_SH01,1,take one shot\n"
+                b"1,SC01_SH01,2,take two shot\n"
+                b"1,SC01_SH01,1,changed take one\n"
+            ),
+        },
+    ]
+    project = build_project(files)
+    shots = project["production_shots"]
+    conflicts = [
+        item for item in project["conflicts"] if item.get("field") in {"take", "prompt"}
+    ]
+    c.check(
+        "ING2-2 production shot identity includes scene + shot + take",
+        len(shots) == 2
+        and {str(item.get("take")) for item in shots} == {"1", "2"}
+        and len(conflicts) == 1
+        and conflicts[0].get("field") == "prompt"
+        and set(conflicts[0].get("values", []))
+        == {"take one shot", "changed take one"},
+        repr({"shots": shots, "conflicts": project["conflicts"]}),
+    )
+
+
+def check_ing2_id_normalization(c: Checker) -> None:
+    files = [
+        {
+            "filename": "scenes.csv",
+            "data": (
+                b"scene,heading,location,time,characters\n"
+                b"SC001,INT. ALLEY - NIGHT,ALLEY,NIGHT,\n"
+            ),
+        },
+        {
+            "filename": "mastershots.csv",
+            "data": b"id,scene,prompt\nMS01,Scene 1,wide master\n",
+        },
+        {
+            "filename": "production_shots.csv",
+            "data": (
+                b"scene,shot,take,master shot id,prompt\n"
+                b"1,SH01,1,MS1,shot one\n"
+                b"01,1,2,MS01,shot two\n"
+                b"SC01,SH001,3,MS001,shot three\n"
+                b"SC001,Shot 1,4,Master Shot 1,shot four\n"
+                b"Scene 1,SC01_SH01,5,MS1,shot five\n"
+                b"SH01,SC01_SH01,6,MS01,wrong scene type\n"
+            ),
+        },
+    ]
+    project = build_project(files)
+    shots = project["production_shots"]
+    resolved = [shot for shot in shots if str(shot.get("take")) != "6"]
+    wrong = next((shot for shot in shots if str(shot.get("take")) == "6"), None)
+    scene_gaps = [gap for gap in project["gaps"] if gap.get("field") == "scene"]
+    c.check(
+        "ING2-3 scene, shot and master IDs normalise for matching only",
+        len(project["scenes"]) == 1
+        and project["scenes"][0]["scene"] == "SC001"
+        and len(project["master_shots"]) == 1
+        and project["master_shots"][0]["scene"] == "SC001"
+        and len(shots) == 6
+        and all(shot.get("scene") == "SC001" for shot in resolved)
+        and all(shot.get("master_shot_ref") == "MS01" for shot in resolved)
+        and len(scene_gaps) == 1
+        and wrong is not None
+        and wrong.get("scene") is None,
+        repr(
+            {
+                "scenes": project["scenes"],
+                "master_shots": project["master_shots"],
+                "shots": shots,
+                "gaps": project["gaps"],
+            }
+        ),
+    )
+
+
+def check_ing2_name_matching(c: Checker) -> None:
+    files = [
+        {
+            "filename": "characters.csv",
+            "data": (
+                b"id,name,appearance,outfit,prompt\n"
+                b"CH1,Maya,short hair,coat,portrait one\n"
+                b"CH2,Maya Rao,tall,cloak,portrait two\n"
+                b"CH3,Jon,beard,hoodie,portrait three\n"
+                b"CH4,Twin,left,red,portrait four\n"
+                b"CH5,Twin,right,blue,portrait five\n"
+            ),
+        },
+        {
+            "filename": "scenes.csv",
+            "data": (
+                b"scene,heading,location,time,characters\n"
+                b"1,INT. A - DAY,A,DAY,  MAYA  \n"
+                b"2,INT. B - DAY,B,DAY,  maya   rao \n"
+                b"3,INT. C - DAY,C,DAY,Twin\n"
+                b"4,INT. D - DAY,D,DAY,Maya Rao Extra\n"
+                b"5,INT. E - DAY,E,DAY,jon\n"
+            ),
+        },
+    ]
+    project = build_project(files)
+    scenes = {item["scene"]: item for item in project["scenes"]}
+    char_gaps = [gap for gap in project["gaps"] if gap.get("field") == "characters"]
+    c.check(
+        "ING2-4 names ignore case/spaces, close names differ, multiple matches gap",
+        len(project["characters"]) == 5
+        and scenes["1"]["characters"] == ["CH1"]
+        and scenes["2"]["characters"] == ["CH2"]
+        and scenes["3"]["characters"] == []
+        and scenes["4"]["characters"] == []
+        and scenes["5"]["characters"] == ["CH3"]
+        and len(char_gaps) == 2
+        and any("Twin" in str(gap.get("question")) for gap in char_gaps)
+        and any("Maya Rao Extra" in str(gap.get("question")) for gap in char_gaps),
+        repr(
+            {
+                "characters": project["characters"],
+                "scenes": project["scenes"],
+                "gaps": project["gaps"],
+            }
+        ),
+    )
+
+
+def check_ing2_raw_references(c: Checker) -> None:
+    files = [
+        {
+            "filename": "characters.csv",
+            "data": b"id,name,appearance,outfit,prompt\nCH1,Maya,short hair,coat,portrait\n",
+        },
+        {
+            "filename": "scenes.csv",
+            "data": b"scene,heading,location,time,characters\n1,INT. ALLEY - NIGHT,ALLEY,NIGHT,\n",
+        },
+        {
+            "filename": "production_shots.csv",
+            "data": (
+                b"scene,shot,take,master shot ref,characters,environment,prompt\n"
+                b'SC99,SC01_SH01,1,M99,"Mira, Maya",Unknown place,unresolved shot\n'
+                b"SC01,SC01_SH02,2,,Maya,,resolved scene shot\n"
+            ),
+        },
+    ]
+    project = build_project(files)
+    shots = {shot.get("prompt"): shot for shot in project["production_shots"]}
+    first = shots.get("unresolved shot") or {}
+    second = shots.get("resolved scene shot") or {}
+    c.check(
+        "ING2-5 unresolved references keep original text in raw",
+        first.get("raw")
+        == {
+            "scene": "SC99",
+            "characters": ["Mira", "Maya"],
+            "environment": "Unknown place",
+            "master_shot_ref": "M99",
+        }
+        and first.get("scene") is None
+        and first.get("environment") is None
+        and first.get("master_shot_ref") is None
+        and first.get("characters") == ["CH1"]
+        and second.get("raw")
+        == {
+            "scene": "SC01",
+            "characters": ["Maya"],
+            "environment": None,
+            "master_shot_ref": None,
+        }
+        and second.get("scene") == "1"
+        and any(
+            gap.get("field") == "environment" and "Unknown place" in str(gap.get("question"))
+            for gap in project["gaps"]
+        )
+        and any(
+            gap.get("field") == "master_shot_ref" and "M99" in str(gap.get("question"))
+            for gap in project["gaps"]
+        )
+        and any(
+            gap.get("field") == "characters" and "Mira" in str(gap.get("question"))
+            for gap in project["gaps"]
+        )
+        and any(
+            gap.get("field") == "scene" and "SC99" in str(gap.get("question"))
+            for gap in project["gaps"]
+        ),
+        repr(
+            {
+                "shots": project["production_shots"],
+                "gaps": project["gaps"],
+            }
+        ),
+    )
+
+
+def merged_cells_xlsx_bytes() -> bytes:
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Merged"
+    sheet.append(["a", "b", "c", "d", "e"])
+    sheet["A2"] = "down"
+    sheet["B2"] = "across"
+    sheet["E2"] = "tail"
+    sheet["E3"] = "row3"
+    sheet.merge_cells("A2:A3")
+    sheet.merge_cells("B2:C2")
+    buffer = io.BytesIO()
+    workbook.save(buffer)
+    return buffer.getvalue()
+
+
+def merged_shots_xlsx_bytes() -> bytes:
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Production Shots"
+    sheet.append(["scene", "shot", "take", "prompt"])
+    sheet["A2"] = "1"
+    sheet["B2"] = "SC01_SH01"
+    sheet["C2"] = "1"
+    sheet["D2"] = "merged prompt one"
+    sheet["B3"] = "SC01_SH02"
+    sheet["C3"] = "1"
+    sheet["D3"] = "merged prompt two"
+    sheet["B4"] = "SC01_SH03"
+    sheet["C4"] = "1"
+    sheet["D4"] = "merged prompt three"
+    sheet.merge_cells("A2:A4")
+    buffer = io.BytesIO()
+    workbook.save(buffer)
+    return buffer.getvalue()
+
+
+def check_ing2_merged_cells(c: Checker) -> None:
+    records = docs.read_table_rows(".xlsx", merged_cells_xlsx_bytes())
+    rows = {record["row_number"]: record["row"] for record in records}
+    row2 = rows.get(2, [])
+    row3 = rows.get(3, [])
+    c.check(
+        "ING2-6 merged cells fill down and across, ordinary blanks stay blank",
+        len(row2) >= 5
+        and row2[0] == "down"
+        and row2[1] == "across"
+        and row2[2] == "across"
+        and (len(row2) < 4 or not str(row2[3]).strip())
+        and row2[4] == "tail"
+        and bool(row3)
+        and row3[0] == "down",
+        repr({"row2": row2, "row3": row3, "records": records}),
+    )
+
+    files = [
+        {
+            "filename": "scenes.csv",
+            "data": b"scene,heading,location,time,characters\n1,INT. ALLEY - NIGHT,ALLEY,NIGHT,\n",
+        },
+        {"filename": "production_shots.xlsx", "data": merged_shots_xlsx_bytes()},
+    ]
+    project = build_project(files)
+    shots = project["production_shots"]
+    c.check(
+        "ING2-6 project keeps filled merged scene value on every shot",
+        len(shots) == 3
+        and all(str(shot.get("scene")) == "1" for shot in shots)
+        and {shot.get("prompt") for shot in shots}
+        == {"merged prompt one", "merged prompt two", "merged prompt three"},
+        repr({"shots": shots, "gaps": project["gaps"]}),
+    )
+
+
+def formula_xlsx_bytes(cached_prompt: str | None = None) -> bytes:
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Production Shots"
+    sheet.append(["scene", "shot", "take", "prompt", "reference"])
+    sheet["A2"] = "1"
+    sheet["B2"] = "SC01_SH01"
+    sheet["C2"] = "1"
+    sheet["D2"] = "=1+1"
+    sheet["E2"] = '=HYPERLINK("https://example.com/formula-link","Formula label")'
+    buffer = io.BytesIO()
+    workbook.save(buffer)
+    if cached_prompt is None:
+        return buffer.getvalue()
+    source = zipfile.ZipFile(io.BytesIO(buffer.getvalue()))
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w") as target:
+        for item in source.infolist():
+            data = source.read(item.filename)
+            if item.filename == "xl/worksheets/sheet1.xml":
+                text = data.decode("utf-8")
+                text = text.replace(
+                    '<c r="D2"><f>1+1</f><v></v></c>',
+                    f'<c r="D2" t="str"><f>1+1</f><v>{cached_prompt}</v></c>',
+                )
+                data = text.encode("utf-8")
+            target.writestr(item, data)
+    return output.getvalue()
+
+
+def check_ing2_formula_cells(c: Checker) -> None:
+    scenes = {
+        "filename": "scenes.csv",
+        "data": b"scene,heading,location,time,characters\n1,INT. ALLEY - NIGHT,ALLEY,NIGHT,\n",
+    }
+    uncached = build_project(
+        [scenes, {"filename": "production_shots.xlsx", "data": formula_xlsx_bytes()}]
+    )
+    shot = uncached["production_shots"][0] if uncached["production_shots"] else {}
+    formula_gaps = [
+        gap
+        for gap in uncached["gaps"]
+        if gap.get("field") == "prompt" and "formula" in str(gap.get("question")).lower()
+    ]
+    c.check(
+        "ING2-7 uncached formula is null plus gap and HYPERLINK link still works",
+        shot.get("prompt") is None
+        and any(
+            link.get("url") == "https://example.com/formula-link"
+            for link in shot.get("links", [])
+        )
+        and bool(formula_gaps),
+        repr({"shot": shot, "gaps": uncached["gaps"]}),
+    )
+
+    cached = build_project(
+        [
+            scenes,
+            {
+                "filename": "production_shots.xlsx",
+                "data": formula_xlsx_bytes("cached prompt"),
+            },
+        ]
+    )
+    cached_shot = cached["production_shots"][0] if cached["production_shots"] else {}
+    cached_gaps = [
+        gap
+        for gap in cached["gaps"]
+        if gap.get("field") == "prompt" and "formula" in str(gap.get("question")).lower()
+    ]
+    c.check(
+        "ING2-7 formula with saved result uses cached value",
+        cached_shot.get("prompt") == "cached prompt"
+        and not cached_gaps
+        and any(
+            link.get("url") == "https://example.com/formula-link"
+            for link in cached_shot.get("links", [])
+        ),
+        repr({"shot": cached_shot, "gaps": cached["gaps"]}),
+    )
+
+
+def check_ing2_production_output(c: Checker) -> None:
+    files = [
+        {
+            "filename": "scenes.csv",
+            "data": (
+                b"scene,heading,location,time,characters\n"
+                b"1,INT. ALLEY - NIGHT,ALLEY,NIGHT,\n"
+                b"2,INT. ROOM - DAY,ROOM,DAY,\n"
+            ),
+        },
+        {
+            "filename": "production_shots.csv",
+            "data": (
+                b"scene,shot,take,prompt\n"
+                b"1,SC01_SH01,1,first shot\n"
+                b",SC02_SH03,2,inferred scene shot\n"
+                b"1,SC01_SH02,,missing take shot\n"
+            ),
+        },
+    ]
+    project = build_project(files)
+    shots = {shot.get("prompt"): shot for shot in project["production_shots"]}
+    first = shots.get("first shot") or {}
+    inferred = shots.get("inferred scene shot") or {}
+    missing = shots.get("missing take shot") or {}
+    c.check(
+        "ING2-8 production shots expose numeric shot/take, shot_id and infer scene from shot_id",
+        first.get("shot") == 1
+        and first.get("shot_id") == "SC01_SH01"
+        and first.get("take") == 1
+        and first.get("scene") == "1"
+        and inferred.get("shot") == 3
+        and inferred.get("shot_id") == "SC02_SH03"
+        and inferred.get("take") == 2
+        and inferred.get("scene") == "2"
+        and (inferred.get("raw") or {}).get("scene") is None
+        and missing.get("shot") == 2
+        and missing.get("shot_id") == "SC01_SH02"
+        and missing.get("take") is None
+        and missing.get("scene") == "1",
+        repr(project["production_shots"]),
+    )
+
+
+def check_ing2_gap_levels_and_grouping(c: Checker) -> None:
+    rows = [b"scene,shot,take,characters,environment,prompt,props\n"]
+    for index in range(1, 101):
+        rows.append(
+            f"10,SC10_SH{index:03d},,Maya,Neon alley,shot {index},\n".encode()
+        )
+    many_project = build_project(
+        [
+            {
+                "filename": "scenes.csv",
+                "data": b"scene,heading,location,time,characters\n10,INT. ALLEY - NIGHT,ALLEY,NIGHT,\n",
+            },
+            {
+                "filename": "characters.csv",
+                "data": b"id,name,appearance,outfit,prompt\nCH1,Maya,short hair,coat,portrait\n",
+            },
+            {
+                "filename": "environments.csv",
+                "data": b"id,name,layout,lighting,prompt\nENV1,Neon alley,narrow,neon,alley prompt\n",
+            },
+            {
+                "filename": "production_shots.csv",
+                "data": b"".join(rows),
+            },
+        ]
+    )
+    shots = many_project["production_shots"]
+    props_gaps = [gap for gap in many_project["gaps"] if gap.get("field") == "props"]
+    take_gaps = [gap for gap in many_project["gaps"] if gap.get("field") == "take"]
+    c.check(
+        "ING2-9 levels plus grouped same questions with items; numbers and missing take preserved",
+        len(shots) == 100
+        and {shot.get("shot") for shot in shots} == set(range(1, 101))
+        and all(shot.get("scene") == "10" for shot in shots)
+        and all(shot.get("take") is None for shot in shots)
+        and len(props_gaps) == 1
+        and props_gaps[0].get("level") == "optional"
+        and len(props_gaps[0].get("items", [])) == 100
+        and len(take_gaps) == 1
+        and take_gaps[0].get("level") == "optional"
+        and len(take_gaps[0].get("items", [])) == 100,
+        repr(
+            {
+                "props_gaps": props_gaps[:1],
+                "take_gaps": take_gaps[:1],
+                "shots": shots[:2],
+            }
+        ),
+    )
+
+    level_project = build_project(
+        [
+            {
+                "filename": "production_shots.csv",
+                "data": (
+                    b"scene,shot,take,characters,environment,prompt,props\n"
+                    b",,,, ,hello,\n"
+                    b",SH02,,Maya,Neon alley,,\n"
+                ),
+            },
+            {"filename": "notes.unknown", "data": b"unclassified"},
+        ]
+    )
+    gaps = level_project["gaps"]
+    levels_by_field: dict[str, set[str]] = {}
+    for gap in gaps:
+        levels_by_field.setdefault(gap.get("field"), set()).add(gap.get("level"))
+    required_fields = ("scene", "shot", "characters", "environment", "prompt")
+    optional_fields = ("props", "take", "file_type", "lighting", "master_shot_ref")
+    scene_gaps = [gap for gap in gaps if gap.get("field") == "scene"]
+    c.check(
+        "ING2-9 every gap has level; required fields required and others optional",
+        all(gap.get("level") in {"required", "optional"} for gap in gaps)
+        and all(levels_by_field.get(field) == {"required"} for field in required_fields)
+        and all(levels_by_field.get(field) == {"optional"} for field in optional_fields)
+        and len(scene_gaps) == 1
+        and len(scene_gaps[0].get("items", [])) == 2,
+        repr({"levels": levels_by_field, "scene_gaps": scene_gaps, "gaps": gaps}),
+    )
+
+
+def check_ing2_unnumbered_scenes(c: Checker) -> None:
+    script = (
+        "INT. MARKET - DAY\n\nMAYA\nwalks.\n\n"
+        "1. INT. ALLEY - NIGHT\n\nMAYA\nwaits.\n"
+    )
+    parsed = docs.parse_screenplay(script, asset_id="a1", filename="script.txt")
+    project = build_project(
+        [{"filename": "script.txt", "data": script.encode("utf-8")}]
+    )
+    scenes = project["scenes"]
+    unnumbered = [scene for scene in scenes if scene.get("scene") is None]
+    numbered = [scene for scene in scenes if scene.get("scene") == "1"]
+    c.check(
+        "ING2-10 unnumbered screenplay scene never merges with numbered scene and adds a gap",
+        len(parsed) == 2
+        and parsed[0].get("scene_index") is None
+        and not parsed[0].get("scene_key")
+        and parsed[1].get("scene_index") == 1
+        and parsed[1].get("scene_key") == "1"
+        and len(scenes) == 2
+        and len(unnumbered) == 1
+        and len(numbered) == 1
+        and unnumbered[0].get("heading") == "INT. MARKET - DAY"
+        and numbered[0].get("heading") == "INT. ALLEY - NIGHT"
+        and any(
+            gap.get("field") == "scene"
+            and gap.get("level") == "required"
+            for gap in project["gaps"]
+        ),
+        repr({"parsed": parsed, "scenes": scenes, "gaps": project["gaps"]}),
+    )
+
+    table_project = build_project(
+        [
+            {
+                "filename": "scenes.csv",
+                "data": (
+                    b"scene,heading,location,time,characters\n"
+                    b",INT. MARKET - DAY,MARKET,DAY,\n"
+                    b"1,INT. ALLEY - NIGHT,ALLEY,NIGHT,\n"
+                ),
+            }
+        ]
+    )
+    table_scenes = docs.parse_structured_table(
+        ".csv",
+        b"scene,heading,location,time,characters\n"
+        b",INT. MARKET - DAY,MARKET,DAY,\n"
+        b"1,INT. ALLEY - NIGHT,ALLEY,NIGHT,\n",
+        asset_id="a1",
+        filename="scenes.csv",
+    )
+    c.check(
+        "ING2-10 unnumbered table scene keeps blank identity and stays separate with gap",
+        len(table_scenes) == 2
+        and table_scenes[0].get("scene_index") is None
+        and not table_scenes[0].get("scene_key")
+        and table_scenes[1].get("scene_index") == 1
+        and len(table_project["scenes"]) == 2
+        and sum(1 for scene in table_project["scenes"] if scene.get("scene") is None) == 1
+        and any(
+            gap.get("field") == "scene"
+            for gap in table_project["gaps"]
+        ),
+        repr({"parsed": table_scenes, "project": table_project}),
+    )
+
+
+def check_ing2_heading_multi_dash(c: Checker) -> None:
+    heading = docs.parse_scene_heading("INT. MARKET - BACK ROOM - NIGHT")
+    c.check(
+        "ING2-11 slugline keeps internal dashes in location and last segment as time",
+        bool(heading)
+        and heading.get("location") == "MARKET - BACK ROOM"
+        and heading.get("time_of_day") == "NIGHT"
+        and heading.get("heading") == "INT. MARKET - BACK ROOM - NIGHT",
+        repr(heading),
+    )
+
+
 def main() -> int:
     checker = Checker()
     check_headings(checker)
@@ -540,6 +1284,17 @@ def main() -> int:
     check_header_row(checker)
     check_unknown_columns(checker)
     check_ingest_project(checker)
+    check_ing2_classification(checker)
+    check_ing2_shot_identity(checker)
+    check_ing2_id_normalization(checker)
+    check_ing2_name_matching(checker)
+    check_ing2_raw_references(checker)
+    check_ing2_merged_cells(checker)
+    check_ing2_formula_cells(checker)
+    check_ing2_production_output(checker)
+    check_ing2_gap_levels_and_grouping(checker)
+    check_ing2_unnumbered_scenes(checker)
+    check_ing2_heading_multi_dash(checker)
     print(f"\n{checker.passed} PASS, {checker.failed} FAIL")
     return 0 if checker.failed == 0 else 1
 

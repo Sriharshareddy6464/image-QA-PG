@@ -123,9 +123,11 @@ def parse_scene_heading(line: str) -> dict | None:
     rest = rest.strip()
     location = rest
     time_of_day = ""
-    parts = re.split(r"\s+[-–—]\s+", rest, maxsplit=1)
-    if len(parts) == 2:
-        location, time_of_day = parts[0].strip(), parts[1].strip()
+    separators = list(re.finditer(r"\s+[-–—]\s+", rest))
+    if separators:
+        last = separators[-1]
+        location = rest[: last.start()].strip()
+        time_of_day = rest[last.end() :].strip()
     else:
         found = TIME_WORDS.search(rest)
         if found and found.start() > 0:
@@ -178,10 +180,10 @@ def parse_screenplay(text: str, *, asset_id: str, filename: str) -> list[dict]:
         if heading:
             close()
             number = heading["number"]
-            index = number if number is not None else len(scenes) + 1
+            index = number
             current = {
                 "scene_index": index,
-                "scene_key": str(index),
+                "scene_key": str(index) if index is not None else None,
                 "scene_heading": heading["heading"],
                 "location": heading["location"],
                 "time_of_day": heading["time_of_day"],
@@ -189,7 +191,11 @@ def parse_screenplay(text: str, *, asset_id: str, filename: str) -> list[dict]:
                 "environment_name": heading["location"],
                 "description": "",
                 "source_asset_id": asset_id,
-                "source_reference": f"{filename} · scene {index}",
+                "source_reference": (
+                    f"{filename} · scene {index}"
+                    if index is not None
+                    else f"{filename} · scene (unnumbered)"
+                ),
                 "source_kind": "screenplay",
                 "_action": [],
             }
@@ -218,15 +224,25 @@ def parse_screenplay(text: str, *, asset_id: str, filename: str) -> list[dict]:
 
 
 def _scene_from_row(values: dict[str, str], *, source: dict, fallback_index: int) -> dict:
-    raw_index = values.get("scene_index") or ""
-    index, _ = _strip_scene_prefix(str(raw_index))
-    if index is None:
-        digits = re.search(r"(\d{1,4})", str(raw_index))
-        index = int(digits.group(1)) if digits else fallback_index
-    scene_key = values.get("scene_key") or str(index)
+    index: int | None = None
+    for candidate in (values.get("scene_index"), values.get("scene_key")):
+        text = str(candidate or "").strip()
+        if not text:
+            continue
+        parsed, _ = _strip_scene_prefix(text)
+        if parsed is not None:
+            index = parsed
+            break
+        digits = re.search(r"(\d{1,4})", text)
+        if digits:
+            index = int(digits.group(1))
+            break
+    scene_key = str(values.get("scene_key") or "").strip()
+    if not scene_key and index is not None:
+        scene_key = str(index)
     return {
         "scene_index": index,
-        "scene_key": str(scene_key).strip() or str(index),
+        "scene_key": scene_key or None,
         "scene_heading": values.get("scene_heading") or values.get("location") or "",
         "location": values.get("location") or "",
         "time_of_day": values.get("time_of_day") or "",
@@ -460,28 +476,61 @@ def read_table_rows(
     from openpyxl import load_workbook
 
     workbook = load_workbook(io.BytesIO(data), data_only=False)
+    cached_workbook = load_workbook(io.BytesIO(data), data_only=True)
     try:
+        cached_sheets = {sheet.title: sheet for sheet in cached_workbook.worksheets}
         for sheet in workbook.worksheets:
+            cached_sheet = cached_sheets.get(sheet.title)
             entries: list[tuple[int, list[str], list[dict]]] = []
+            uncached_formulas: dict[int, dict[int, str]] = {}
+            merged_lookup: dict[tuple[int, int], tuple[int, int]] = {}
+            for merged_range in sheet.merged_cells.ranges:
+                top_left = (merged_range.min_row, merged_range.min_col)
+                for row_index in range(merged_range.min_row, merged_range.max_row + 1):
+                    for col_index in range(merged_range.min_col, merged_range.max_col + 1):
+                        merged_lookup[(row_index, col_index)] = top_left
+            display_by_coord: dict[tuple[int, int], str] = {}
+            formula_by_coord: dict[tuple[int, int], str] = {}
             for row in sheet.iter_rows():
                 if not row:
                     continue
                 row_number = row[0].row
                 cells: list[str] = []
                 links: list[dict] = []
+                row_formulas: dict[int, str] = {}
                 for cell in row:
                     while len(cells) < cell.column - 1:
                         cells.append("")
+                    coord = (row_number, cell.column)
+                    top_left = merged_lookup.get(coord)
+                    if top_left is not None and top_left != coord:
+                        cells.append(display_by_coord.get(top_left, ""))
+                        if top_left in formula_by_coord:
+                            row_formulas[cell.column] = formula_by_coord[top_left]
+                        continue
                     raw = cell.value
                     text = ""
                     if isinstance(raw, str) and raw.lstrip().startswith("="):
                         parsed_formula = _parse_hyperlink_formula(raw)
+                        cached_value = None
+                        if cached_sheet is not None:
+                            cached_value = cached_sheet.cell(
+                                row=row_number, column=cell.column
+                            ).value
+                        cached_text = _clean(cached_value)
                         if parsed_formula:
                             url, label = parsed_formula
-                            text = label or url
                             _add_link(links, sheet.title, row_number, cell.column, url)
+                            # A saved result is authoritative; workbooks written
+                            # without one keep the HYPERLINK label for readability.
+                            text = cached_text or label or url
+                        elif cached_text:
+                            text = cached_text
                         else:
-                            text = _clean(raw)
+                            formula_text = _clean(raw)
+                            text = ""
+                            row_formulas[cell.column] = formula_text
+                            formula_by_coord[coord] = formula_text
                     else:
                         text = _clean(raw)
                     hyperlink = getattr(cell, "hyperlink", None)
@@ -501,6 +550,9 @@ def read_table_rows(
                     for url in _plain_urls(text):
                         _add_link(links, sheet.title, row_number, cell.column, url)
                     cells.append(text)
+                    display_by_coord[coord] = text
+                if row_formulas:
+                    uncached_formulas[row_number] = row_formulas
                 cells = _trim_trailing_empty(cells)
                 if any(str(cell).strip() for cell in cells) or links:
                     entries.append((row_number, cells, links))
@@ -509,17 +561,19 @@ def read_table_rows(
                 continue
             headers = _trim_trailing_empty(entries[header_position][1])
             for row_number, cells, links in entries[header_position + 1 :]:
-                records.append(
-                    {
-                        "sheet": sheet.title,
-                        "row_number": row_number,
-                        "headers": headers,
-                        "row": cells,
-                        "links": links,
-                    }
-                )
+                record = {
+                    "sheet": sheet.title,
+                    "row_number": row_number,
+                    "headers": headers,
+                    "row": cells,
+                    "links": links,
+                }
+                if row_number in uncached_formulas:
+                    record["uncached_formulas"] = uncached_formulas[row_number]
+                records.append(record)
     finally:
         workbook.close()
+        cached_workbook.close()
     return records
 
 

@@ -310,10 +310,77 @@ def _name_text(filename: str, sheet: str = "") -> str:
     return f"{filename} {sheet}".lower().replace("_", " ").replace("-", " ")
 
 
-def classify_table(headers: list, filename: str = "", sheet: str = "") -> str | None:
-    """Classify a table from its filename, sheet name and headers."""
-    name = _name_text(filename, sheet)
-    compact_name = _compact(name)
+# -------------------------------------------------------------- sheet plans
+
+TYPE_COLUMN_ALIASES = [
+    "type",
+    "row type",
+    "entity type",
+    "record type",
+    "item type",
+    "kind",
+    "category",
+    "class",
+]
+
+_TYPE_KIND_MAP = {
+    "character": "characters",
+    "characters": "characters",
+    "char": "characters",
+    "chars": "characters",
+    "cast": "characters",
+    "cast member": "characters",
+    "person": "characters",
+    "people": "characters",
+    "actor": "characters",
+    "protagonist": "characters",
+    "environment": "environments",
+    "environments": "environments",
+    "env": "environments",
+    "envs": "environments",
+    "location": "environments",
+    "locations": "environments",
+    "set": "environments",
+    "sets": "environments",
+    "place": "environments",
+    "scene": "scenes",
+    "scenes": "scenes",
+    "master shot": "master_shots",
+    "master shots": "master_shots",
+    "mastershot": "master_shots",
+    "mastershots": "master_shots",
+    "ms": "master_shots",
+    "production shot": "production_shots",
+    "production shots": "production_shots",
+    "shot": "production_shots",
+    "shots": "production_shots",
+}
+
+
+def type_column_index(headers: list) -> int | None:
+    compact_aliases = {_compact(alias) for alias in TYPE_COLUMN_ALIASES}
+    for index, header in enumerate(headers):
+        norm = docs.normalize_header(header)
+        short = _compact(header)
+        if norm in TYPE_COLUMN_ALIASES or short in compact_aliases:
+            return index
+    return None
+
+
+def classify_type_value(value) -> str | None:
+    text = docs.normalize_header(value)
+    if not text:
+        return None
+    if text in _TYPE_KIND_MAP:
+        return _TYPE_KIND_MAP[text]
+    short = _compact(text)
+    for key, kind in _TYPE_KIND_MAP.items():
+        if _compact(key) == short:
+            return kind
+    return None
+
+
+def _header_signals(headers: list) -> dict:
     lookup = _header_lookup(headers)
 
     def has(options: list[str]) -> bool:
@@ -336,59 +403,154 @@ def classify_table(headers: list, filename: str = "", sheet: str = "") -> str | 
     env_specific = has(ENVIRONMENT_ALIASES["layout"]) or has(
         ENVIRONMENT_ALIASES["lighting"]
     )
-    char_specific = has(CHARACTER_ALIASES["appearance"]) or has(
-        CHARACTER_ALIASES["outfit"]
-    )
-    has_scene_cols = any(
-        has(SCENE_ALIASES[field])
-        for field in ("scene", "heading", "location", "time")
+    char_specific = has(
+        [
+            "appearance",
+            "physical description",
+            "outfit",
+            "costume",
+            "wardrobe",
+            "clothing",
+            "dress",
+            "looks",
+            "look",
+            "visual description",
+        ]
     )
     scene_usable = has(SCENE_ALIASES["scene"]) and any(
         has(SCENE_ALIASES[field])
         for field in ("heading", "location", "time", "characters")
     )
-    scene_score = _matches(headers, SCENE_ALIASES)
-    char_score = _matches(headers, CHARACTER_ALIASES)
-    env_score = _matches(headers, ENVIRONMENT_ALIASES)
-    master_score = _matches(headers, MASTER_SHOT_ALIASES)
-    prod_score = _matches(headers, PRODUCTION_SHOT_ALIASES)
+    return {
+        "prod_id": prod_id,
+        "prod_specific": prod_specific,
+        "env_specific": env_specific,
+        "char_specific": char_specific,
+        "scene_cols": any(
+            has(SCENE_ALIASES[field])
+            for field in ("scene", "heading", "location", "time")
+        ),
+        "scene_usable": scene_usable,
+        "scene_score": _matches(headers, SCENE_ALIASES),
+        "char_score": _matches(headers, CHARACTER_ALIASES),
+        "env_score": _matches(headers, ENVIRONMENT_ALIASES),
+        "master_score": _matches(headers, MASTER_SHOT_ALIASES),
+        "prod_score": _matches(headers, PRODUCTION_SHOT_ALIASES),
+        "has_master_id": has(MASTER_SHOT_ALIASES["id"]),
+        "has_master_prompt": has(MASTER_SHOT_ALIASES["prompt"]),
+    }
 
-    # Strong filename signals come first.
-    if ("master" in name and "shot" in name) or "mastershot" in compact_name:
-        return "master_shots"
-    if (
-        ("production" in name and "shot" in name)
-        or "shot division" in name
-        or "production shot" in name
-        or "prod shot" in name
-    ):
-        return "production_shots"
-    if any(token in name for token in ("environment", "locations", "location")) and not prod_id:
-        return "environments"
-    if any(token in name for token in ("character", "cast")) and not prod_id:
-        return "characters"
-    if any(token in name for token in ("scene", "structured script", "structured scene")) and not prod_id:
-        return "scenes"
 
-    # Header signals.
+def classify_headers(headers: list) -> str | None:
+    """Classify columns only. Returns kind, 'mixed', or None."""
+    signals = _header_signals(headers)
+    prod_id = signals["prod_id"]
+    prod_specific = signals["prod_specific"]
+    env_specific = signals["env_specific"]
+    char_specific = signals["char_specific"]
+    scene_usable = signals["scene_usable"]
+
+    if char_specific and env_specific:
+        return "mixed"
     if prod_id and prod_specific:
         return "production_shots"
-    if prod_specific and has_scene_cols and prod_score >= master_score:
+    if prod_specific and signals["scene_cols"] and signals["prod_score"] >= signals["master_score"]:
         return "production_shots"
-    if env_specific and env_score >= 2 and not scene_usable and not prod_id:
+    if env_specific and not char_specific and not prod_id and not scene_usable:
         return "environments"
-    if char_specific and char_score >= 2 and not scene_usable and not prod_id:
+    if char_specific and not env_specific and not prod_id:
         return "characters"
     if scene_usable and not prod_specific and not prod_id:
         return "scenes"
-    if master_score >= 2 and not prod_specific:
-        if has(MASTER_SHOT_ALIASES["id"]) or has(MASTER_SHOT_ALIASES["prompt"]):
+    if signals["master_score"] >= 2 and not prod_specific:
+        if signals["has_master_id"] or signals["has_master_prompt"]:
             return "master_shots"
-    if ("production" in name or "shots" in name or "shot" in name) and (
-        prod_id or master_score >= 1
-    ):
-        return "production_shots" if prod_specific or "production" in name else "master_shots"
     return None
+
+
+def classify_name(text: str) -> str | None:
+    """Classify by sheet or file name. Returns kind, 'mixed', or None."""
+    lowered = str(text or "").lower().replace("_", " ").replace("-", " ")
+    lowered = re.sub(r"\.[a-z0-9]{1,5}$", "", lowered)
+    compact = _compact(lowered)
+    has_char = bool(
+        re.search(r"\b(characters?|cast|people|persons?)\b", lowered)
+        or "character" in compact
+    )
+    has_env = bool(
+        re.search(r"\b(environments?|locations?|sets?|places?)\b", lowered)
+        or "environment" in compact
+    )
+    if has_char and has_env:
+        return "mixed"
+    if ("master" in lowered and "shot" in lowered) or "mastershot" in compact:
+        return "master_shots"
+    if (
+        ("production" in lowered and "shot" in lowered)
+        or "shot division" in lowered
+        or "production shot" in lowered
+        or "prod shot" in lowered
+    ):
+        return "production_shots"
+    if has_char:
+        return "characters"
+    if has_env:
+        return "environments"
+    if re.search(r"\b(scenes?|structured script|structured scene)\b", lowered):
+        return "scenes"
+    return None
+
+
+def classify_table(headers: list, filename: str = "", sheet: str = "") -> str | None:
+    """Classify a table from headers first, then sheet name, then filename."""
+    header_kind = classify_headers(headers)
+    if header_kind == "mixed":
+        return None
+    if header_kind:
+        return header_kind
+    sheet_kind = classify_name(sheet) if sheet else None
+    if sheet_kind == "mixed":
+        return None
+    if sheet_kind:
+        return sheet_kind
+    file_kind = classify_name(filename) if filename else None
+    if file_kind == "mixed":
+        return None
+    return file_kind
+
+
+def classify_sheet_plan(
+    headers: list, rows: list[list], filename: str = "", sheet: str = ""
+) -> dict:
+    """Return {'mode': 'single'|'split'|'none', 'kind', 'type_index'} for a sheet."""
+    type_idx = type_column_index(headers)
+    known_row_kinds: list[str] = []
+    if type_idx is not None:
+        for row in rows:
+            value = row[type_idx] if type_idx < len(row) else ""
+            kind = classify_type_value(value)
+            if kind:
+                known_row_kinds.append(kind)
+    header_kind = classify_headers(headers)
+    sheet_kind = classify_name(sheet) if sheet else None
+    file_kind = classify_name(filename) if filename else None
+    mixed_signal = "mixed" in (header_kind, sheet_kind, file_kind)
+
+    if type_idx is not None and (mixed_signal or len(set(known_row_kinds)) > 1):
+        if known_row_kinds:
+            return {"mode": "split", "kind": None, "type_index": type_idx}
+        return {"mode": "none", "kind": None, "type_index": type_idx}
+    if mixed_signal and header_kind == "mixed":
+        return {"mode": "none", "kind": None, "type_index": type_idx}
+    if header_kind and header_kind != "mixed":
+        return {"mode": "single", "kind": header_kind, "type_index": type_idx}
+    if sheet_kind and sheet_kind != "mixed":
+        return {"mode": "single", "kind": sheet_kind, "type_index": type_idx}
+    if file_kind and file_kind != "mixed":
+        return {"mode": "single", "kind": file_kind, "type_index": type_idx}
+    if type_idx is not None and known_row_kinds:
+        return {"mode": "single", "kind": known_row_kinds[0], "type_index": type_idx}
+    return {"mode": "none", "kind": None, "type_index": type_idx}
 
 
 def decode_text(data: bytes) -> str:
@@ -546,18 +708,31 @@ def classify_file(filename: str, data: bytes) -> str | None:
             return None
         if not records:
             return None
-        by_sheet: dict[str, list[str]] = {}
+        by_sheet: dict[str, list[dict]] = {}
         order: list[str] = []
         for record in records:
             sheet = record["sheet"]
             if sheet not in by_sheet:
-                by_sheet[sheet] = record["headers"]
+                by_sheet[sheet] = []
                 order.append(sheet)
-        kinds = []
+            by_sheet[sheet].append(record)
+        kinds: list[str] = []
         for sheet in order:
-            kind = classify_table(by_sheet[sheet], filename=filename, sheet=sheet)
-            if kind and kind not in kinds:
-                kinds.append(kind)
+            sheet_records = by_sheet[sheet]
+            headers = sheet_records[0]["headers"]
+            rows = [record.get("row") or [] for record in sheet_records]
+            plan = classify_sheet_plan(headers, rows, filename=filename, sheet=sheet)
+            if plan["mode"] == "split":
+                type_idx = plan["type_index"]
+                for row in rows:
+                    value = row[type_idx] if type_idx < len(row) else ""
+                    kind = classify_type_value(value)
+                    if kind and kind not in kinds:
+                        kinds.append(kind)
+            elif plan["mode"] == "single":
+                kind = plan["kind"]
+                if kind and kind not in kinds:
+                    kinds.append(kind)
         return "+".join(kinds) if kinds else None
     if ext == ".json":
         try:
