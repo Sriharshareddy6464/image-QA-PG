@@ -165,16 +165,17 @@ export default function DetectionEvidence({
 
   if (error) {
     return (
-      <p className="mt-2 text-[10px] leading-relaxed text-ember/90">
-        Detection evidence: {error}
-      </p>
+      <div>
+        {imageSrc ? <DetectionOverlay imageSrc={imageSrc} imageAlt={imageAlt} status="failed" /> : null}
+        <p className="mt-1 text-[10px] leading-relaxed text-ember/90">Detection evidence: {error}</p>
+      </div>
     );
   }
 
   if (!evidence?.run) {
     return (
       <div>
-        {imageSrc ? <DetectionOverlay imageSrc={imageSrc} imageAlt={imageAlt} status={analysisStatus === "queued" || analysisStatus === "processing" ? "processing" : "unavailable"} /> : null}
+        {imageSrc ? <DetectionOverlay imageSrc={imageSrc} imageAlt={imageAlt} status={analysisStatus === "queued" || analysisStatus === "processing" ? "processing" : analysisStatus === "failed" ? "failed" : analysisStatus === "ready" ? "unavailable" : "idle"} /> : null}
         <p className="mt-1 font-mono text-[8.5px] uppercase tracking-[0.12em] text-muted/50">No object detection evidence yet</p>
       </div>
     );
