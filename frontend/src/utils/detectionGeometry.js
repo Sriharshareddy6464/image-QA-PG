@@ -12,10 +12,41 @@ export function normalizedBox(bbox) {
   return { left, top, width: right - left, height: bottom - top };
 }
 
-export function labelPosition(box) {
-  if (!box) return null;
+export function labelPlacement(box, viewport, label) {
+  if (!box || !viewport?.width || !viewport?.height || !label?.width || !label?.height) return null;
+  const x1 = box.left * viewport.width;
+  const y1 = box.top * viewport.height;
+  const x2 = (box.left + box.width) * viewport.width;
+  const anchor = x1 + (x2 - x1) / 2 > viewport.width / 2 ? "right" : "left";
+  const desiredX = anchor === "right" ? x2 - label.width : x1;
+  const insideBox = y1 < label.height + 4;
+  const desiredY = insideBox ? y1 + 2 : y1 - label.height - 2;
   return {
-    left: `${Math.min(98, Math.max(2, box.left * 100))}%`,
-    top: `${Math.min(96, Math.max(4, box.top * 100))}%`,
+    x: Math.min(Math.max(0, desiredX), Math.max(0, viewport.width - label.width)),
+    y: Math.min(Math.max(0, desiredY), Math.max(0, viewport.height - label.height)),
+    anchor,
+    insideBox,
+  };
+}
+
+export function visibleDetections(accepted, filtered, showFiltered, selectedId) {
+  const includeFiltered = showFiltered
+    ? filtered
+    : filtered.filter((item) => item.detection_id === selectedId);
+  return [...accepted, ...includeFiltered];
+}
+
+export function paintOrder(detections) {
+  return [...detections].sort((a, b) => {
+    const boxA = normalizedBox(a.bbox_normalized ?? a.bbox);
+    const boxB = normalizedBox(b.bbox_normalized ?? b.bbox);
+    return (boxB?.width ?? 0) * (boxB?.height ?? 0) - (boxA?.width ?? 0) * (boxA?.height ?? 0);
+  });
+}
+
+export function overlayStyleFor(selected, rejected) {
+  return {
+    strokeWidth: selected ? 3 : 2,
+    dashArray: rejected ? "6 4" : undefined,
   };
 }

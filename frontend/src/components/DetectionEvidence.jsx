@@ -54,24 +54,31 @@ function bboxText(bbox) {
   return bbox.map((value) => (typeof value === "number" ? value.toFixed(1) : "—")).join(", ");
 }
 
-function DetectionItem({ item }) {
+function DetectionItem({ item, selected, onClick }) {
   return (
-    <li className="rounded border border-line/60 bg-ink/50 px-2 py-1.5">
-      <div className="flex flex-wrap items-center justify-between gap-1.5">
-        <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-ivory/90">
-          {item.detection_id} · {item.class} · {item.category_group}
+    <li>
+      <button
+        type="button"
+        aria-pressed={selected}
+        onClick={onClick}
+        className={`block w-full rounded border bg-ink/50 px-2 py-1.5 text-left ${selected ? "border-amber ring-1 ring-amber/70" : "border-line/60"}`}
+      >
+        <span className="flex flex-wrap items-center justify-between gap-1.5">
+          <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-ivory/90">
+            {item.detection_id} · {item.class} · {item.category_group}
+          </span>
+          <span className="font-mono text-[8.5px] uppercase tracking-[0.12em] text-muted/70">
+            conf {formatConfidence(item.confidence)}
+          </span>
         </span>
-        <span className="font-mono text-[8.5px] uppercase tracking-[0.12em] text-muted/70">
-          conf {formatConfidence(item.confidence)}
+        <span className="mt-0.5 block font-mono text-[8.5px] text-muted/65">
+          source px [{bboxText(item.bbox_source_pixels)}] · area{" "}
+          {typeof item.area_ratio === "number" ? item.area_ratio.toFixed(4) : "—"}
+          {item.decision === "filtered" && item.filter_reasons?.length
+            ? ` · filtered: ${item.filter_reasons.join(", ")}`
+            : ""}
         </span>
-      </div>
-      <p className="mt-0.5 font-mono text-[8.5px] text-muted/65">
-        source px [{bboxText(item.bbox_source_pixels)}] · area{" "}
-        {typeof item.area_ratio === "number" ? item.area_ratio.toFixed(4) : "—"}
-        {item.decision === "filtered" && item.filter_reasons?.length
-          ? ` · filtered: ${item.filter_reasons.join(", ")}`
-          : ""}
-      </p>
+      </button>
     </li>
   );
 }
@@ -93,6 +100,10 @@ export default function DetectionEvidence({
   const [expanded, setExpanded] = useState(false);
   const [historyBusy, setHistoryBusy] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
+
+  useEffect(() => {
+    setSelectedId(null);
+  }, [evidence?.selected_run_id]);
 
   const palette = ACCENTS[accent] ?? ACCENTS.sage;
 
@@ -281,9 +292,12 @@ export default function DetectionEvidence({
           {accepted.length ? (
             <ul className="space-y-1">
               {accepted.map((item) => (
-                <button type="button" key={item.id} onClick={() => setSelectedId(item.detection_id)} className={`block w-full text-left ${item.detection_id === selectedId ? "rounded ring-1 ring-sage" : ""}`}>
-                  <DetectionItem item={item} />
-                </button>
+                <DetectionItem
+                  key={item.id}
+                  item={item}
+                  selected={item.detection_id === selectedId}
+                  onClick={() => setSelectedId(item.detection_id)}
+                />
               ))}
             </ul>
           ) : (
@@ -300,9 +314,12 @@ export default function DetectionEvidence({
               </summary>
               <ul className="mt-1 space-y-1">
                 {filtered.map((item) => (
-                  <button type="button" key={item.id} onClick={() => setSelectedId(item.detection_id)} className={`block w-full text-left ${item.detection_id === selectedId ? "rounded ring-1 ring-amber" : ""}`}>
-                    <DetectionItem item={item} />
-                  </button>
+                  <DetectionItem
+                    key={item.id}
+                    item={item}
+                    selected={item.detection_id === selectedId}
+                    onClick={() => setSelectedId(item.detection_id)}
+                  />
                 ))}
               </ul>
             </details>

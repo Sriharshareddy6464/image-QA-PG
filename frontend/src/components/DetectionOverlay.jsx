@@ -1,8 +1,49 @@
-import { useState } from "react";
-import { labelPosition, normalizedBox } from "../utils/detectionGeometry";
+import { useLayoutEffect, useRef, useState } from "react";
+import {
+  labelPlacement,
+  normalizedBox,
+  overlayStyleFor,
+  paintOrder,
+  visibleDetections,
+} from "../utils/detectionGeometry";
 
 function boxLabel(item) {
   return `${item.detection_id} · ${item.class} · ${Number(item.confidence ?? 0).toFixed(2)}`;
+}
+
+function DetectionLabel({ item, box, rejected, selected, onSelect, hostRef }) {
+  const labelRef = useRef(null);
+  const [position, setPosition] = useState(null);
+  const reasons = rejected ? ` · ${(item.filter_reasons ?? []).join(", ")}` : "";
+
+  useLayoutEffect(() => {
+    const host = hostRef.current;
+    const label = labelRef.current;
+    if (!host || !label) return undefined;
+    const update = () => {
+      const hostRect = host.getBoundingClientRect();
+      const labelRect = label.getBoundingClientRect();
+      setPosition(labelPlacement(box, hostRect, { width: labelRect.width, height: labelRect.height }));
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(host);
+    observer.observe(label);
+    return () => observer.disconnect();
+  }, [box.left, box.top, box.width, box.height, hostRef]);
+
+  return (
+    <button
+      ref={labelRef}
+      type="button"
+      onClick={() => onSelect?.(item.detection_id)}
+      title={`${boxLabel(item)}${reasons}`}
+      className={`absolute z-20 max-w-[calc(100%-4px)] rounded px-1 py-0.5 text-left font-mono text-[9px] leading-tight text-black shadow-[0_1px_2px_rgba(0,0,0,.9)] ${rejected ? "border border-dashed border-amber bg-amber/95" : "bg-sage/95"} ${selected ? "ring-2 ring-white" : ""}`}
+      style={position ? { left: `${position.x}px`, top: `${position.y}px` } : { left: 0, top: 0, visibility: "hidden" }}
+    >
+      {boxLabel(item)}{reasons}
+    </button>
+  );
 }
 
 export default function DetectionOverlay({
@@ -15,55 +56,88 @@ export default function DetectionOverlay({
   onSelect,
 }) {
   const [showFiltered, setShowFiltered] = useState(false);
-  const visibleFiltered = showFiltered ? filtered : [];
+  const hostRef = useRef(null);
+  const visible = visibleDetections(accepted, filtered, showFiltered, selectedId);
+  // Paint large boxes first so an inner small box remains the top hit target.
+  const ordered = paintOrder(visible);
+
   return (
     <div className="mt-2">
-      <div className="relative w-full overflow-hidden rounded-md bg-black/30">
+      <div ref={hostRef} className="relative w-full overflow-hidden rounded-md bg-black/30">
         <img src={imageSrc} alt={imageAlt} className="block h-auto w-full" />
         <svg
-          className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+          className="absolute inset-0 h-full w-full overflow-visible"
           viewBox="0 0 1 1"
           preserveAspectRatio="none"
           aria-label="Object detection boxes"
-          role="img"
+          role="group"
         >
-          {[...accepted, ...visibleFiltered].map((item) => {
+          {ordered.map((item) => {
             const box = normalizedBox(item.bbox_normalized ?? item.bbox);
             if (!box) return null;
-            const active = item.detection_id === selectedId;
+            const selected = item.detection_id === selectedId;
             const rejected = item.decision === "filtered";
+            const style = overlayStyleFor(selected, rejected);
             return (
-              <rect
+              <g
                 key={item.detection_id}
-                x={box.left}
-                y={box.top}
-                width={box.width}
-                height={box.height}
-                fill={active ? "rgba(255,190,70,.12)" : "transparent"}
-                stroke={rejected ? "#f1b84b" : active ? "#fff4c2" : "#9ee6b2"}
-                strokeWidth={active ? 0.004 : 0.0025}
-                vectorEffect="non-scaling-stroke"
-                strokeDasharray={rejected ? "0.012 0.008" : undefined}
-              />
+                data-detection-id={item.detection_id}
+                data-decision={item.decision}
+                role="button"
+                tabIndex={0}
+                aria-label={`${boxLabel(item)}${rejected ? ` · ${(item.filter_reasons ?? []).join(", ")}` : ""}`}
+                aria-pressed={selected}
+                onClick={() => onSelect?.(item.detection_id)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    onSelect?.(item.detection_id);
+                  }
+                }}
+                style={{ cursor: "pointer" }}
+              >
+                <rect
+                  x={box.left}
+                  y={box.top}
+                  width={box.width}
+                  height={box.height}
+                  fill={selected ? "rgba(255,190,70,.10)" : "transparent"}
+                  stroke="#101820"
+                  strokeWidth={style.strokeWidth + 2}
+                  strokeDasharray={style.dashArray}
+                  vectorEffect="non-scaling-stroke"
+                  pointerEvents="all"
+                />
+                <rect
+                  x={box.left}
+                  y={box.top}
+                  width={box.width}
+                  height={box.height}
+                  fill="transparent"
+                  stroke={rejected ? "#f1b84b" : selected ? "#fff4c2" : "#9ee6b2"}
+                  strokeWidth={style.strokeWidth}
+                  strokeDasharray={style.dashArray}
+                  vectorEffect="non-scaling-stroke"
+                  pointerEvents="none"
+                />
+              </g>
             );
           })}
         </svg>
-        {[...accepted, ...visibleFiltered].map((item) => {
+        {visible.map((item) => {
           const box = normalizedBox(item.bbox_normalized ?? item.bbox);
           if (!box) return null;
-          const position = labelPosition(box);
           const rejected = item.decision === "filtered";
           return (
-            <button
-              type="button"
+            <DetectionLabel
               key={`label-${item.detection_id}`}
-              onClick={() => onSelect?.(item.detection_id)}
-              title={rejected ? `${boxLabel(item)} · ${(item.filter_reasons ?? []).join(", ")}` : boxLabel(item)}
-              className={`absolute z-10 max-w-[96%] -translate-y-full truncate rounded px-1 py-0.5 text-left font-mono text-[9px] leading-tight text-black shadow ${rejected ? "border border-dashed border-amber bg-amber/90" : "bg-sage/95"} ${item.detection_id === selectedId ? "ring-2 ring-white" : ""}`}
-              style={position}
-            >
-              {boxLabel(item)}{rejected ? ` · ${(item.filter_reasons ?? []).join(", ")}` : ""}
-            </button>
+              item={item}
+              box={box}
+              rejected={rejected}
+              selected={item.detection_id === selectedId}
+              onSelect={onSelect}
+              hostRef={hostRef}
+            />
           );
         })}
       </div>
