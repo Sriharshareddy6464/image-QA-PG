@@ -1,0 +1,368 @@
+{
+  "topic": "camera_movements",
+  "entries": [
+    {
+      "id": "shot_static",
+      "name": "static shot",
+      "aliases": [
+        "STATIC",
+        "static shot",
+        "static",
+        "locked-off",
+        "locked off",
+        "tripod shot"
+      ],
+      "definition": "The camera holds a fixed position during the shot.",
+      "category": "camera_movements",
+      "how_to_recognise": "Confirm from camera instructions or footage across time; a single still cannot establish camera movement.",
+      "prompt_terms": [
+        "Static",
+        "STATIC"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_pan",
+      "name": "pan",
+      "aliases": [
+        "PAN",
+        "pan",
+        "pan shot",
+        "panning shot"
+      ],
+      "definition": "The camera rotates horizontally from a fixed position.",
+      "category": "camera_movements",
+      "how_to_recognise": "Confirm from camera instructions or footage across time; a single still cannot establish camera movement.",
+      "prompt_terms": [
+        "Pan",
+        "PAN"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_tilt",
+      "name": "tilt",
+      "aliases": [
+        "TILT",
+        "tilt",
+        "tilt shot",
+        "tilt up",
+        "tilt down"
+      ],
+      "definition": "The camera rotates vertically from a fixed position.",
+      "category": "camera_movements",
+      "how_to_recognise": "Confirm from camera instructions or footage across time; a single still cannot establish camera movement.",
+      "prompt_terms": [
+        "Tilt",
+        "TILT"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_dolly",
+      "name": "dolly shot",
+      "aliases": [
+        "DOLLY",
+        "dolly shot",
+        "dolly"
+      ],
+      "definition": "The camera physically travels on a support toward, away from, or across the subject.",
+      "category": "camera_movements",
+      "how_to_recognise": "Confirm from camera instructions or footage across time; a single still cannot establish camera movement.",
+      "prompt_terms": [
+        "Dolly",
+        "DOLLY"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_pushin",
+      "name": "push-in",
+      "aliases": [
+        "PUSHIN",
+        "push in",
+        "push-in",
+        "dolly in"
+      ],
+      "definition": "The camera physically advances toward the subject.",
+      "category": "camera_movements",
+      "how_to_recognise": "Confirm from camera instructions or footage across time; a single still cannot establish camera movement.",
+      "prompt_terms": [
+        "Pushin",
+        "PUSHIN"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_pullout",
+      "name": "pull-out",
+      "aliases": [
+        "PULLOUT",
+        "pull out",
+        "pull-out",
+        "pull back",
+        "dolly out"
+      ],
+      "definition": "The camera physically retreats from the subject.",
+      "category": "camera_movements",
+      "how_to_recognise": "Confirm from camera instructions or footage across time; a single still cannot establish camera movement.",
+      "prompt_terms": [
+        "Pullout",
+        "PULLOUT"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_tracking",
+      "name": "tracking shot",
+      "aliases": [
+        "TRACKING",
+        "tracking shot",
+        "tracking",
+        "follow shot",
+        "follow",
+        "trucking shot"
+      ],
+      "definition": "The camera travels with or alongside a moving subject.",
+      "category": "camera_movements",
+      "how_to_recognise": "Confirm from camera instructions or footage across time; a single still cannot establish camera movement.",
+      "prompt_terms": [
+        "Tracking",
+        "TRACKING"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_zoom",
+      "name": "zoom",
+      "aliases": [
+        "ZOOM",
+        "zoom",
+        "zoom shot",
+        "zoom in",
+        "zoom out"
+      ],
+      "definition": "The lens changes focal length while the camera position stays put.",
+      "category": "camera_movements",
+      "how_to_recognise": "Confirm from camera instructions or footage across time; a single still cannot establish camera movement.",
+      "prompt_terms": [
+        "Zoom",
+        "ZOOM"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_handheld",
+      "name": "handheld shot",
+      "aliases": [
+        "HANDHELD",
+        "handheld",
+        "handheld shot"
+      ],
+      "definition": "The operator carries the camera, allowing small body-borne movement.",
+      "category": "camera_movements",
+      "how_to_recognise": "Confirm from camera instructions or footage across time; a single still cannot establish camera movement.",
+      "prompt_terms": [
+        "Handheld",
+        "HANDHELD"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_steadicam",
+      "name": "Steadicam shot",
+      "aliases": [
+        "STEADICAM",
+        "steadicam",
+        "steadicam shot",
+        "gimbal shot"
+      ],
+      "definition": "A body-worn stabilization rig smooths a moving operator's camera path.",
+      "category": "camera_movements",
+      "how_to_recognise": "Confirm from camera instructions or footage across time; a single still cannot establish camera movement.",
+      "prompt_terms": [
+        "Steadicam",
+        "STEADICAM"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_crane",
+      "name": "crane shot",
+      "aliases": [
+        "CRANE",
+        "crane shot",
+        "crane",
+        "jib shot"
+      ],
+      "definition": "A camera platform moves vertically or laterally on a crane arm.",
+      "category": "camera_movements",
+      "how_to_recognise": "Confirm from camera instructions or footage across time; a single still cannot establish camera movement.",
+      "prompt_terms": [
+        "Crane",
+        "CRANE"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_arc",
+      "name": "arc shot",
+      "aliases": [
+        "ARC",
+        "arc shot",
+        "orbit shot",
+        "orbit",
+        "360 shot"
+      ],
+      "definition": "The camera follows a curved path around a subject.",
+      "category": "camera_movements",
+      "how_to_recognise": "Confirm from camera instructions or footage across time; a single still cannot establish camera movement.",
+      "prompt_terms": [
+        "Arc",
+        "ARC"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_whippan",
+      "name": "whip pan",
+      "aliases": [
+        "WHIPPAN",
+        "whip pan",
+        "swish pan"
+      ],
+      "definition": "A very fast horizontal pan creates a brief streaked transition.",
+      "category": "camera_movements",
+      "how_to_recognise": "Confirm from camera instructions or footage across time; a single still cannot establish camera movement.",
+      "prompt_terms": [
+        "Whippan",
+        "WHIPPAN"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_dollyzoom",
+      "name": "dolly zoom",
+      "aliases": [
+        "DOLLYZOOM",
+        "dolly zoom",
+        "vertigo shot",
+        "vertigo effect",
+        "contra zoom"
+      ],
+      "definition": "A dolly move and opposing zoom change subject-background scale relationships.",
+      "category": "camera_movements",
+      "how_to_recognise": "Confirm from camera instructions or footage across time; a single still cannot establish camera movement.",
+      "prompt_terms": [
+        "Dollyzoom",
+        "DOLLYZOOM"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_drone",
+      "name": "drone shot",
+      "aliases": [
+        "DRONE",
+        "drone shot",
+        "aerial shot",
+        "flyover"
+      ],
+      "definition": "An aerial camera platform carries the camera through space.",
+      "category": "camera_movements",
+      "how_to_recognise": "Confirm from camera instructions or footage across time; a single still cannot establish camera movement.",
+      "prompt_terms": [
+        "Drone",
+        "DRONE"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_slider",
+      "name": "slider shot",
+      "aliases": [
+        "SLIDER",
+        "slider shot",
+        "slide shot",
+        "slider"
+      ],
+      "definition": "The camera makes a short, smooth linear travel on a slider.",
+      "category": "camera_movements",
+      "how_to_recognise": "Confirm from camera instructions or footage across time; a single still cannot establish camera movement.",
+      "prompt_terms": [
+        "Slider",
+        "SLIDER"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_rackfocus",
+      "name": "rack focus",
+      "aliases": [
+        "RACKFOCUS",
+        "rack focus",
+        "focus pull",
+        "pull focus"
+      ],
+      "definition": "Focus shifts between different scene depths while the shot continues.",
+      "category": "camera_movements",
+      "how_to_recognise": "Confirm from camera instructions or footage across time; a single still cannot establish camera movement.",
+      "prompt_terms": [
+        "Rackfocus",
+        "RACKFOCUS"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only)",
+      "status": "checked"
+    }
+  ]
+}

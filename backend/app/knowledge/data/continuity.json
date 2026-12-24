@@ -1,0 +1,302 @@
+{
+  "topic": "continuity",
+  "entries": [
+    {
+      "id": "appearance",
+      "name": "character appearance",
+      "aliases": [
+        "appearance"
+      ],
+      "definition": "Stable visible traits such as proportions, hair, skin, and marks.",
+      "category": "continuity",
+      "how_to_recognise": "Stable visible traits such as proportions, hair, skin, and marks.",
+      "prompt_terms": [
+        "character appearance"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "facial_features",
+      "name": "facial features",
+      "aliases": [
+        "facial_features"
+      ],
+      "definition": "Visible face structure, hair, marks, makeup, and expression cues.",
+      "category": "continuity",
+      "how_to_recognise": "Visible face structure, hair, marks, makeup, and expression cues.",
+      "prompt_terms": [
+        "facial features"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "outfit",
+      "name": "outfit",
+      "aliases": [
+        "outfit"
+      ],
+      "definition": "Garments, colors, patterns, accessories, and layers worn by a subject.",
+      "category": "continuity",
+      "how_to_recognise": "Garments, colors, patterns, accessories, and layers worn by a subject.",
+      "prompt_terms": [
+        "outfit"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "environment_consistency",
+      "name": "environment consistency",
+      "aliases": [
+        "environment_consistency"
+      ],
+      "definition": "Whether a place retains its layout, light, palette, weather, and time cues across views.",
+      "category": "continuity",
+      "how_to_recognise": "Whether a place retains its layout, light, palette, weather, and time cues across views.",
+      "prompt_terms": [
+        "environment consistency"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "prop_detail",
+      "name": "prop detail",
+      "aliases": [
+        "prop_detail"
+      ],
+      "definition": "A hero object's visible shape, material, color, markings, and wear.",
+      "category": "continuity",
+      "how_to_recognise": "A hero object's visible shape, material, color, markings, and wear.",
+      "prompt_terms": [
+        "prop detail"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "prop_placement",
+      "name": "prop placement",
+      "aliases": [
+        "prop_placement"
+      ],
+      "definition": "An object's frame position and relation to a person or scene anchor.",
+      "category": "continuity",
+      "how_to_recognise": "An object's frame position and relation to a person or scene anchor.",
+      "prompt_terms": [
+        "prop placement"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "prop_consistency",
+      "name": "prop consistency",
+      "aliases": [
+        "prop_consistency"
+      ],
+      "definition": "Whether the same object remains present and visually consistent across shots.",
+      "category": "continuity",
+      "how_to_recognise": "Whether the same object remains present and visually consistent across shots.",
+      "prompt_terms": [
+        "prop consistency"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "axis_of_action",
+      "name": "axis of action",
+      "aliases": [
+        "180-degree line",
+        "line of action",
+        "axis"
+      ],
+      "definition": "An imaginary line organizing camera positions and screen direction around an action.",
+      "category": "continuity",
+      "how_to_recognise": "Compare at least two connected shots or a shot with its reference; one still cannot establish continuity.",
+      "prompt_terms": [
+        "axis of action"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "eyeline_continuity",
+      "name": "eyeline continuity",
+      "aliases": [
+        "eyeline match continuity",
+        "eye-line"
+      ],
+      "definition": "Looks and viewed targets remain spatially coherent across connected shots.",
+      "category": "continuity",
+      "how_to_recognise": "Compare at least two connected shots or a shot with its reference; one still cannot establish continuity.",
+      "prompt_terms": [
+        "eyeline continuity"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "screen_direction",
+      "name": "screen direction",
+      "aliases": [
+        "movement direction continuity"
+      ],
+      "definition": "A subject's apparent travel direction stays coherent across adjacent views.",
+      "category": "continuity",
+      "how_to_recognise": "Compare at least two connected shots or a shot with its reference; one still cannot establish continuity.",
+      "prompt_terms": [
+        "screen direction"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "wardrobe_continuity",
+      "name": "wardrobe continuity",
+      "aliases": [
+        "costume continuity",
+        "wardrobe"
+      ],
+      "definition": "Clothing and accessories remain consistent where story time has not changed.",
+      "category": "continuity",
+      "how_to_recognise": "Compare at least two connected shots or a shot with its reference; one still cannot establish continuity.",
+      "prompt_terms": [
+        "wardrobe continuity"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "prop_continuity",
+      "name": "prop continuity",
+      "aliases": [
+        "prop state continuity"
+      ],
+      "definition": "Object identity, state, position, and handling stay consistent across shots.",
+      "category": "continuity",
+      "how_to_recognise": "Compare at least two connected shots or a shot with its reference; one still cannot establish continuity.",
+      "prompt_terms": [
+        "prop continuity"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "light_continuity",
+      "name": "lighting continuity",
+      "aliases": [
+        "light continuity",
+        "light"
+      ],
+      "definition": "Light direction, quality, and level remain plausible across connected coverage.",
+      "category": "continuity",
+      "how_to_recognise": "Compare at least two connected shots or a shot with its reference; one still cannot establish continuity.",
+      "prompt_terms": [
+        "lighting continuity"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "weather_continuity",
+      "name": "weather continuity",
+      "aliases": [
+        "weather"
+      ],
+      "definition": "Visible weather conditions remain consistent within the depicted story time.",
+      "category": "continuity",
+      "how_to_recognise": "Compare at least two connected shots or a shot with its reference; one still cannot establish continuity.",
+      "prompt_terms": [
+        "weather continuity"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "time_of_day_continuity",
+      "name": "time-of-day continuity",
+      "aliases": [
+        "time of day",
+        "daylight continuity"
+      ],
+      "definition": "Sun position, sky, and illumination support a consistent story time.",
+      "category": "continuity",
+      "how_to_recognise": "Compare at least two connected shots or a shot with its reference; one still cannot establish continuity.",
+      "prompt_terms": [
+        "time-of-day continuity"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "character_consistency",
+      "name": "character consistency",
+      "aliases": [
+        "character_consistency",
+        "identity continuity"
+      ],
+      "definition": "The depicted character retains the identity cues established by the reference.",
+      "category": "continuity",
+      "how_to_recognise": "Compare at least two connected shots or a shot with its reference; one still cannot establish continuity.",
+      "prompt_terms": [
+        "character consistency"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "continuity",
+      "name": "continuity",
+      "aliases": [
+        "continuity error",
+        "continuity check"
+      ],
+      "definition": "A check that details agree across shots meant to represent connected story time.",
+      "category": "continuity",
+      "how_to_recognise": "Compare at least two connected shots or a shot with its reference; one still cannot establish continuity.",
+      "prompt_terms": [
+        "continuity"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": null,
+      "status": "draft"
+    }
+  ]
+}

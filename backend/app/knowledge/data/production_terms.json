@@ -1,0 +1,1007 @@
+{
+  "topic": "production_terms",
+  "entries": [
+    {
+      "id": "env_only",
+      "name": "environment only",
+      "aliases": [
+        "ENV_ONLY"
+      ],
+      "definition": "A shot type whose described subject is the setting without a named character.",
+      "category": "production_terms",
+      "how_to_recognise": "A shot type whose described subject is the setting without a named character.",
+      "prompt_terms": [
+        "environment only"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "scriptforge_agent docs/glossary.md (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "env_char",
+      "name": "environment and character",
+      "aliases": [
+        "ENV_CHAR"
+      ],
+      "definition": "A shot type that includes both setting and character material.",
+      "category": "production_terms",
+      "how_to_recognise": "A shot type that includes both setting and character material.",
+      "prompt_terms": [
+        "environment and character"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "scriptforge_agent docs/glossary.md (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "action_type",
+      "name": "action shot type",
+      "aliases": [
+        "ACTION"
+      ],
+      "definition": "A production shot-type label for a beat framed around an action.",
+      "category": "production_terms",
+      "how_to_recognise": "A production shot-type label for a beat framed around an action.",
+      "prompt_terms": [
+        "action shot type"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "scriptforge_agent docs/glossary.md (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "visual_type",
+      "name": "visual shot type",
+      "aliases": [
+        "VISUAL"
+      ],
+      "definition": "A production shot-type label for a visual beat or insert.",
+      "category": "production_terms",
+      "how_to_recognise": "A production shot-type label for a visual beat or insert.",
+      "prompt_terms": [
+        "visual shot type"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "scriptforge_agent docs/glossary.md (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "montage_shot",
+      "name": "montage shot type",
+      "aliases": [
+        "MONTAGE"
+      ],
+      "definition": "A production shot-type label used when a beat is presented as a montage.",
+      "category": "production_terms",
+      "how_to_recognise": "A production shot-type label used when a beat is presented as a montage.",
+      "prompt_terms": [
+        "montage shot type"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "scriptforge_agent docs/glossary.md (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "infographic_type",
+      "name": "infographic shot type",
+      "aliases": [
+        "INFOGRAPHIC"
+      ],
+      "definition": "A production shot-type label for graphic or information-led imagery.",
+      "category": "production_terms",
+      "how_to_recognise": "A production shot-type label for graphic or information-led imagery.",
+      "prompt_terms": [
+        "infographic shot type"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "scriptforge_agent docs/glossary.md (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "stage_created",
+      "name": "created stage",
+      "aliases": [
+        "CREATED"
+      ],
+      "definition": "The project record has been created.",
+      "category": "production_terms",
+      "how_to_recognise": "The project record has been created.",
+      "prompt_terms": [
+        "created"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "scriptforge_agent docs/glossary.md (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "stage_extracted",
+      "name": "extracted stage",
+      "aliases": [
+        "EXTRACTED"
+      ],
+      "definition": "Source documents have been parsed.",
+      "category": "production_terms",
+      "how_to_recognise": "Source documents have been parsed.",
+      "prompt_terms": [
+        "extracted"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "scriptforge_agent docs/glossary.md (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "stage_gaps_pending",
+      "name": "gaps pending stage",
+      "aliases": [
+        "GAPS_PENDING"
+      ],
+      "definition": "Required information is still missing or awaiting review.",
+      "category": "production_terms",
+      "how_to_recognise": "Required information is still missing or awaiting review.",
+      "prompt_terms": [
+        "gaps pending"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "scriptforge_agent docs/glossary.md (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "stage_ready",
+      "name": "ready stage",
+      "aliases": [
+        "READY"
+      ],
+      "definition": "The project has enough reviewed information to proceed.",
+      "category": "production_terms",
+      "how_to_recognise": "The project has enough reviewed information to proceed.",
+      "prompt_terms": [
+        "ready"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "scriptforge_agent docs/glossary.md (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "stage_char_done",
+      "name": "character complete stage",
+      "aliases": [
+        "CHAR_DONE"
+      ],
+      "definition": "Character reference work has been marked complete.",
+      "category": "production_terms",
+      "how_to_recognise": "Character reference work has been marked complete.",
+      "prompt_terms": [
+        "char done"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "scriptforge_agent docs/glossary.md (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "stage_env_done",
+      "name": "environment complete stage",
+      "aliases": [
+        "ENV_DONE"
+      ],
+      "definition": "Environment reference work has been marked complete.",
+      "category": "production_terms",
+      "how_to_recognise": "Environment reference work has been marked complete.",
+      "prompt_terms": [
+        "env done"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "scriptforge_agent docs/glossary.md (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "stage_shots_done",
+      "name": "shots complete stage",
+      "aliases": [
+        "SHOTS_DONE"
+      ],
+      "definition": "Shot planning has been marked complete.",
+      "category": "production_terms",
+      "how_to_recognise": "Shot planning has been marked complete.",
+      "prompt_terms": [
+        "shots done"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "scriptforge_agent docs/glossary.md (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "stage_batches_done",
+      "name": "batches complete stage",
+      "aliases": [
+        "BATCHES_DONE"
+      ],
+      "definition": "Prompt batches have been marked complete.",
+      "category": "production_terms",
+      "how_to_recognise": "Prompt batches have been marked complete.",
+      "prompt_terms": [
+        "batches done"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "scriptforge_agent docs/glossary.md (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "batch_env",
+      "name": "batch key ENV",
+      "aliases": [
+        "ENV"
+      ],
+      "definition": "A compact batch identifier combining environment and character context with an optional framing.",
+      "category": "production_terms",
+      "how_to_recognise": "Read the tokens separated by plus signs; suffixes name a framing.",
+      "prompt_terms": [
+        "ENV"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "scriptforge_agent docs/glossary.md (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "batch_env_chr",
+      "name": "batch key ENV+CHR",
+      "aliases": [
+        "ENV+CHR"
+      ],
+      "definition": "A compact batch identifier combining environment and character context with an optional framing.",
+      "category": "production_terms",
+      "how_to_recognise": "Read the tokens separated by plus signs; suffixes name a framing.",
+      "prompt_terms": [
+        "ENV+CHR"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "scriptforge_agent docs/glossary.md (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "batch_env_chr_ws",
+      "name": "batch key ENV+CHR+WS",
+      "aliases": [
+        "ENV+CHR+WS"
+      ],
+      "definition": "A compact batch identifier combining environment and character context with an optional framing.",
+      "category": "production_terms",
+      "how_to_recognise": "Read the tokens separated by plus signs; suffixes name a framing.",
+      "prompt_terms": [
+        "ENV+CHR+WS"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "scriptforge_agent docs/glossary.md (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "batch_env_chr_fs",
+      "name": "batch key ENV+CHR+FS",
+      "aliases": [
+        "ENV+CHR+FS"
+      ],
+      "definition": "A compact batch identifier combining environment and character context with an optional framing.",
+      "category": "production_terms",
+      "how_to_recognise": "Read the tokens separated by plus signs; suffixes name a framing.",
+      "prompt_terms": [
+        "ENV+CHR+FS"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "scriptforge_agent docs/glossary.md (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "batch_env_chr_ms",
+      "name": "batch key ENV+CHR+MS",
+      "aliases": [
+        "ENV+CHR+MS"
+      ],
+      "definition": "A compact batch identifier combining environment and character context with an optional framing.",
+      "category": "production_terms",
+      "how_to_recognise": "Read the tokens separated by plus signs; suffixes name a framing.",
+      "prompt_terms": [
+        "ENV+CHR+MS"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "scriptforge_agent docs/glossary.md (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "batch_env_chr_mcu",
+      "name": "batch key ENV+CHR+MCU",
+      "aliases": [
+        "ENV+CHR+MCU"
+      ],
+      "definition": "A compact batch identifier combining environment and character context with an optional framing.",
+      "category": "production_terms",
+      "how_to_recognise": "Read the tokens separated by plus signs; suffixes name a framing.",
+      "prompt_terms": [
+        "ENV+CHR+MCU"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "scriptforge_agent docs/glossary.md (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "batch_env_chr_cu",
+      "name": "batch key ENV+CHR+CU",
+      "aliases": [
+        "ENV+CHR+CU"
+      ],
+      "definition": "A compact batch identifier combining environment and character context with an optional framing.",
+      "category": "production_terms",
+      "how_to_recognise": "Read the tokens separated by plus signs; suffixes name a framing.",
+      "prompt_terms": [
+        "ENV+CHR+CU"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "scriptforge_agent docs/glossary.md (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "batch_env_chr_ecu",
+      "name": "batch key ENV+CHR+ECU",
+      "aliases": [
+        "ENV+CHR+ECU"
+      ],
+      "definition": "A compact batch identifier combining environment and character context with an optional framing.",
+      "category": "production_terms",
+      "how_to_recognise": "Read the tokens separated by plus signs; suffixes name a framing.",
+      "prompt_terms": [
+        "ENV+CHR+ECU"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "scriptforge_agent docs/glossary.md (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "project_id_pattern",
+      "name": "project identifier pattern",
+      "aliases": [
+        "PRJ-0001"
+      ],
+      "definition": "A stable project key used to identify one project.",
+      "category": "production_terms",
+      "how_to_recognise": "A stable project key used to identify one project.",
+      "prompt_terms": [
+        "project identifier pattern"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "scriptforge_agent docs/glossary.md (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "script_id_pattern",
+      "name": "script version identifier pattern",
+      "aliases": [
+        "PRJ-0001-SCR-v2"
+      ],
+      "definition": "A project-scoped identifier for a particular screenplay version.",
+      "category": "production_terms",
+      "how_to_recognise": "A project-scoped identifier for a particular screenplay version.",
+      "prompt_terms": [
+        "script version identifier pattern"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "scriptforge_agent docs/glossary.md (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "scene_id_pattern",
+      "name": "scene identifier pattern",
+      "aliases": [
+        "PRJ-0001-SC01"
+      ],
+      "definition": "A project-scoped identifier for a scene.",
+      "category": "production_terms",
+      "how_to_recognise": "A project-scoped identifier for a scene.",
+      "prompt_terms": [
+        "scene identifier pattern"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "scriptforge_agent docs/glossary.md (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "beat_id_pattern",
+      "name": "beat identifier pattern",
+      "aliases": [
+        "PRJ-0001-SC01-B001"
+      ],
+      "definition": "A scene-scoped identifier for one story beat.",
+      "category": "production_terms",
+      "how_to_recognise": "A scene-scoped identifier for one story beat.",
+      "prompt_terms": [
+        "beat identifier pattern"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "scriptforge_agent docs/glossary.md (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_id_pattern",
+      "name": "shot identifier pattern",
+      "aliases": [
+        "PRJ-0001-SC01-SH02"
+      ],
+      "definition": "A scene-scoped identifier for a planned shot.",
+      "category": "production_terms",
+      "how_to_recognise": "A scene-scoped identifier for a planned shot.",
+      "prompt_terms": [
+        "shot identifier pattern"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "scriptforge_agent docs/glossary.md (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "take_id_pattern",
+      "name": "take identifier pattern",
+      "aliases": [
+        "PRJ-0001-SC01-SH02-T03"
+      ],
+      "definition": "A shot-scoped identifier for one recorded take.",
+      "category": "production_terms",
+      "how_to_recognise": "A shot-scoped identifier for one recorded take.",
+      "prompt_terms": [
+        "take identifier pattern"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "scriptforge_agent docs/glossary.md (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "character_id_pattern",
+      "name": "character identifier pattern",
+      "aliases": [
+        "PRJ-0001-CHR-001"
+      ],
+      "definition": "A project-scoped identifier for a character record.",
+      "category": "production_terms",
+      "how_to_recognise": "A project-scoped identifier for a character record.",
+      "prompt_terms": [
+        "character identifier pattern"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "scriptforge_agent docs/glossary.md (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "environment_id_pattern",
+      "name": "environment identifier pattern",
+      "aliases": [
+        "PRJ-0001-ENV-001"
+      ],
+      "definition": "A project-scoped identifier for an environment record.",
+      "category": "production_terms",
+      "how_to_recognise": "A project-scoped identifier for an environment record.",
+      "prompt_terms": [
+        "environment identifier pattern"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "scriptforge_agent docs/glossary.md (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "batch_id_pattern",
+      "name": "batch identifier pattern",
+      "aliases": [
+        "PRJ-0001-BATCH-0007"
+      ],
+      "definition": "A project-scoped identifier for a generated prompt batch.",
+      "category": "production_terms",
+      "how_to_recognise": "A project-scoped identifier for a generated prompt batch.",
+      "prompt_terms": [
+        "batch identifier pattern"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "scriptforge_agent docs/glossary.md (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "short_take_reference",
+      "name": "short take reference",
+      "aliases": [
+        "sc1sh2t3"
+      ],
+      "definition": "A compact chat form pointing to a take of a shot in a scene.",
+      "category": "production_terms",
+      "how_to_recognise": "A compact chat form pointing to a take of a shot in a scene.",
+      "prompt_terms": [
+        "sc1sh2t3"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "scriptforge_agent docs/glossary.md (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "short_shot_reference",
+      "name": "short shot reference",
+      "aliases": [
+        "sc1sh2"
+      ],
+      "definition": "A compact chat form pointing to a shot in a scene.",
+      "category": "production_terms",
+      "how_to_recognise": "A compact chat form pointing to a shot in a scene.",
+      "prompt_terms": [
+        "sc1sh2"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "scriptforge_agent docs/glossary.md (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "short_scene_reference",
+      "name": "short scene reference",
+      "aliases": [
+        "sc1"
+      ],
+      "definition": "A compact chat form pointing to a scene.",
+      "category": "production_terms",
+      "how_to_recognise": "A compact chat form pointing to a scene.",
+      "prompt_terms": [
+        "sc1"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "scriptforge_agent docs/glossary.md (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "director",
+      "name": "director",
+      "aliases": [
+        "film director"
+      ],
+      "definition": "The lead creative role responsible for shaping the dramatic and visual realization.",
+      "category": "production_terms",
+      "how_to_recognise": "The lead creative role responsible for shaping the dramatic and visual realization.",
+      "prompt_terms": [
+        "director"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "producer",
+      "name": "producer",
+      "aliases": [
+        "production producer"
+      ],
+      "definition": "A production role overseeing organization, resources, and delivery.",
+      "category": "production_terms",
+      "how_to_recognise": "A production role overseeing organization, resources, and delivery.",
+      "prompt_terms": [
+        "producer"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "cinematographer",
+      "name": "director of photography",
+      "aliases": [
+        "DP",
+        "DOP",
+        "cinematographer"
+      ],
+      "definition": "The department lead shaping photography with camera and lighting teams.",
+      "category": "production_terms",
+      "how_to_recognise": "The department lead shaping photography with camera and lighting teams.",
+      "prompt_terms": [
+        "director of photography"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "camera_operator",
+      "name": "camera operator",
+      "aliases": [
+        "operator",
+        "camera op"
+      ],
+      "definition": "The crew member operating the camera for a shot.",
+      "category": "production_terms",
+      "how_to_recognise": "The crew member operating the camera for a shot.",
+      "prompt_terms": [
+        "camera operator"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "gaffer",
+      "name": "gaffer",
+      "aliases": [
+        "chief lighting technician"
+      ],
+      "definition": "The lighting department lead implementing the cinematographer's lighting plan.",
+      "category": "production_terms",
+      "how_to_recognise": "The lighting department lead implementing the cinematographer's lighting plan.",
+      "prompt_terms": [
+        "gaffer"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "key_grip",
+      "name": "key grip",
+      "aliases": [
+        "grip department lead"
+      ],
+      "definition": "The grip department lead responsible for camera support and light-shaping equipment.",
+      "category": "production_terms",
+      "how_to_recognise": "The grip department lead responsible for camera support and light-shaping equipment.",
+      "prompt_terms": [
+        "key grip"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "script_supervisor",
+      "name": "script supervisor",
+      "aliases": [
+        "continuity supervisor",
+        "script"
+      ],
+      "definition": "The crew role recording continuity details and script progress during shooting.",
+      "category": "production_terms",
+      "how_to_recognise": "The crew role recording continuity details and script progress during shooting.",
+      "prompt_terms": [
+        "script supervisor"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "production_designer",
+      "name": "production designer",
+      "aliases": [
+        "PD"
+      ],
+      "definition": "The department lead shaping the designed physical and visual world of a production.",
+      "category": "production_terms",
+      "how_to_recognise": "The department lead shaping the designed physical and visual world of a production.",
+      "prompt_terms": [
+        "production designer"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "art_director",
+      "name": "art director",
+      "aliases": [
+        "art department lead"
+      ],
+      "definition": "A role coordinating the execution of the production design.",
+      "category": "production_terms",
+      "how_to_recognise": "A role coordinating the execution of the production design.",
+      "prompt_terms": [
+        "art director"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "editor",
+      "name": "film editor",
+      "aliases": [
+        "picture editor"
+      ],
+      "definition": "The post-production role selecting and arranging picture and sound material.",
+      "category": "production_terms",
+      "how_to_recognise": "The post-production role selecting and arranging picture and sound material.",
+      "prompt_terms": [
+        "film editor"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "gaffer_note",
+      "name": "grip",
+      "aliases": [
+        "grips"
+      ],
+      "definition": "A crew department supporting camera rigging and shaping light with equipment.",
+      "category": "production_terms",
+      "how_to_recognise": "A crew department supporting camera rigging and shaping light with equipment.",
+      "prompt_terms": [
+        "grip"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "call_sheet",
+      "name": "call sheet",
+      "aliases": [
+        "daily call sheet"
+      ],
+      "definition": "A daily production document listing schedule, locations, cast, and crew calls.",
+      "category": "production_terms",
+      "how_to_recognise": "A daily production document listing schedule, locations, cast, and crew calls.",
+      "prompt_terms": [
+        "call sheet"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "coverage",
+      "name": "coverage",
+      "aliases": [
+        "scene coverage"
+      ],
+      "definition": "The planned collection of shots needed to represent and edit a scene.",
+      "category": "production_terms",
+      "how_to_recognise": "The planned collection of shots needed to represent and edit a scene.",
+      "prompt_terms": [
+        "coverage"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "slate",
+      "name": "slate",
+      "aliases": [
+        "clapperboard",
+        "clapboard"
+      ],
+      "definition": "A marked board used to identify a take and provide a synchronization clap.",
+      "category": "production_terms",
+      "how_to_recognise": "A marked board used to identify a take and provide a synchronization clap.",
+      "prompt_terms": [
+        "slate"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "take",
+      "name": "take",
+      "aliases": [
+        "take number"
+      ],
+      "definition": "One recorded attempt at performing a planned shot.",
+      "category": "production_terms",
+      "how_to_recognise": "One recorded attempt at performing a planned shot.",
+      "prompt_terms": [
+        "take"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "master_shot",
+      "name": "master shot",
+      "aliases": [
+        "master"
+      ],
+      "definition": "A broad continuous view that records the main action of a scene.",
+      "category": "production_terms",
+      "how_to_recognise": "A broad continuous view that records the main action of a scene.",
+      "prompt_terms": [
+        "master shot"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "setup",
+      "name": "camera setup",
+      "aliases": [
+        "setup"
+      ],
+      "definition": "A camera and lighting arrangement prepared to record one or more takes.",
+      "category": "production_terms",
+      "how_to_recognise": "A camera and lighting arrangement prepared to record one or more takes.",
+      "prompt_terms": [
+        "camera setup"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "wrap",
+      "name": "wrap",
+      "aliases": [
+        "picture wrap"
+      ],
+      "definition": "A production call indicating work for the day or production has finished.",
+      "category": "production_terms",
+      "how_to_recognise": "A production call indicating work for the day or production has finished.",
+      "prompt_terms": [
+        "wrap"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "check_group_a",
+      "name": "Global checks group",
+      "aliases": [
+        "Global",
+        "A"
+      ],
+      "definition": "A named grouping that organizes related visual QA checks.",
+      "category": "production_terms",
+      "how_to_recognise": "The group code and label appear in the check definitions.",
+      "prompt_terms": [
+        "Global checks"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": "C:\\Users\\Sriharsha\\inquilab\\agentic_workflows\\img_qa-agent\\backend\\app\\checks\\prompts\\definitions.py",
+      "status": "checked"
+    },
+    {
+      "id": "check_group_b",
+      "name": "Character checks group",
+      "aliases": [
+        "Character",
+        "B"
+      ],
+      "definition": "A named grouping that organizes related visual QA checks.",
+      "category": "production_terms",
+      "how_to_recognise": "The group code and label appear in the check definitions.",
+      "prompt_terms": [
+        "Character checks"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": "C:\\Users\\Sriharsha\\inquilab\\agentic_workflows\\img_qa-agent\\backend\\app\\checks\\prompts\\definitions.py",
+      "status": "checked"
+    },
+    {
+      "id": "check_group_c",
+      "name": "Environment checks group",
+      "aliases": [
+        "Environment",
+        "C"
+      ],
+      "definition": "A named grouping that organizes related visual QA checks.",
+      "category": "production_terms",
+      "how_to_recognise": "The group code and label appear in the check definitions.",
+      "prompt_terms": [
+        "Environment checks"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": "C:\\Users\\Sriharsha\\inquilab\\agentic_workflows\\img_qa-agent\\backend\\app\\checks\\prompts\\definitions.py",
+      "status": "checked"
+    },
+    {
+      "id": "check_group_d",
+      "name": "Spatial checks group",
+      "aliases": [
+        "Spatial",
+        "D"
+      ],
+      "definition": "A named grouping that organizes related visual QA checks.",
+      "category": "production_terms",
+      "how_to_recognise": "The group code and label appear in the check definitions.",
+      "prompt_terms": [
+        "Spatial checks"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": "C:\\Users\\Sriharsha\\inquilab\\agentic_workflows\\img_qa-agent\\backend\\app\\checks\\prompts\\definitions.py",
+      "status": "checked"
+    },
+    {
+      "id": "check_group_e",
+      "name": "Props checks group",
+      "aliases": [
+        "Props",
+        "E"
+      ],
+      "definition": "A named grouping that organizes related visual QA checks.",
+      "category": "production_terms",
+      "how_to_recognise": "The group code and label appear in the check definitions.",
+      "prompt_terms": [
+        "Props checks"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": "C:\\Users\\Sriharsha\\inquilab\\agentic_workflows\\img_qa-agent\\backend\\app\\checks\\prompts\\definitions.py",
+      "status": "checked"
+    },
+    {
+      "id": "deterministic_check",
+      "name": "deterministic check",
+      "aliases": [
+        "deterministic"
+      ],
+      "definition": "A check whose result is computed from explicit rules or measurements rather than an open-ended judgment.",
+      "category": "production_terms",
+      "how_to_recognise": "The definition marks the check as deterministic.",
+      "prompt_terms": [
+        "deterministic check"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": "C:\\Users\\Sriharsha\\inquilab\\agentic_workflows\\img_qa-agent\\backend\\app\\checks\\prompts\\definitions.py",
+      "status": "checked"
+    }
+  ],
+  "ambiguities": {
+    "ENVIRONMENT": [
+      "check_group_c",
+      "production_script_columns"
+    ]
+  }
+}

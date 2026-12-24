@@ -1,0 +1,215 @@
+{
+  "topic": "editing_transitions",
+  "entries": [
+    {
+      "id": "cut",
+      "name": "cut",
+      "aliases": [
+        "straight cut",
+        "hard cut"
+      ],
+      "definition": "An immediate change from one image or shot to another.",
+      "category": "editing_transitions",
+      "how_to_recognise": "Confirm the temporal change by inspecting the sequence, not one still.",
+      "prompt_terms": [
+        "cut"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "dissolve",
+      "name": "dissolve",
+      "aliases": [
+        "cross dissolve",
+        "mix"
+      ],
+      "definition": "One image gradually gives way to another through overlapping visibility.",
+      "category": "editing_transitions",
+      "how_to_recognise": "Confirm the temporal change by inspecting the sequence, not one still.",
+      "prompt_terms": [
+        "dissolve"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "fade_in",
+      "name": "fade in",
+      "aliases": [
+        "fade up"
+      ],
+      "definition": "An image gradually appears from a blank or dark field.",
+      "category": "editing_transitions",
+      "how_to_recognise": "Confirm the temporal change by inspecting the sequence, not one still.",
+      "prompt_terms": [
+        "fade in"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "fade_out",
+      "name": "fade out",
+      "aliases": [
+        "fade to black",
+        "fade to white"
+      ],
+      "definition": "An image gradually disappears toward a blank or dark field.",
+      "category": "editing_transitions",
+      "how_to_recognise": "Confirm the temporal change by inspecting the sequence, not one still.",
+      "prompt_terms": [
+        "fade out"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "wipe",
+      "name": "wipe transition",
+      "aliases": [
+        "wipe"
+      ],
+      "definition": "A moving boundary replaces one image with another.",
+      "category": "editing_transitions",
+      "how_to_recognise": "Confirm the temporal change by inspecting the sequence, not one still.",
+      "prompt_terms": [
+        "wipe transition"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "match_cut",
+      "name": "match cut",
+      "aliases": [
+        "graphic match"
+      ],
+      "definition": "A cut links similar shapes, movement, or composition across shots.",
+      "category": "editing_transitions",
+      "how_to_recognise": "Confirm the temporal change by inspecting the sequence, not one still.",
+      "prompt_terms": [
+        "match cut"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "jump_cut",
+      "name": "jump cut",
+      "aliases": [
+        "jump cut"
+      ],
+      "definition": "A discontinuous cut within apparently continuous action creates a visible time or position jump.",
+      "category": "editing_transitions",
+      "how_to_recognise": "Confirm the temporal change by inspecting the sequence, not one still.",
+      "prompt_terms": [
+        "jump cut"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "cross_cut",
+      "name": "cross-cutting",
+      "aliases": [
+        "parallel editing",
+        "cross cutting"
+      ],
+      "definition": "Editing alternates between actions presented as concurrent or related.",
+      "category": "editing_transitions",
+      "how_to_recognise": "Confirm the temporal change by inspecting the sequence, not one still.",
+      "prompt_terms": [
+        "cross-cutting"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "montage_edit",
+      "name": "montage editing",
+      "aliases": [
+        "montage sequence",
+        "montage"
+      ],
+      "definition": "A sequence compresses or builds meaning through selected shots and their ordering.",
+      "category": "editing_transitions",
+      "how_to_recognise": "Confirm the temporal change by inspecting the sequence, not one still.",
+      "prompt_terms": [
+        "montage editing"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": "https://filmglossary.ccnmtl.columbia.edu/term/montage/",
+      "status": "checked"
+    },
+    {
+      "id": "shot_reverse_shot",
+      "name": "shot-reverse-shot",
+      "aliases": [
+        "shot reverse shot",
+        "SRS"
+      ],
+      "definition": "Alternating views connect participants in a conversation or encounter.",
+      "category": "editing_transitions",
+      "how_to_recognise": "Confirm the temporal change by inspecting the sequence, not one still.",
+      "prompt_terms": [
+        "shot-reverse-shot"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "eyeline_match",
+      "name": "eyeline match",
+      "aliases": [
+        "look match"
+      ],
+      "definition": "A cut relates a look in one shot to the object or person shown next.",
+      "category": "editing_transitions",
+      "how_to_recognise": "Confirm the temporal change by inspecting the sequence, not one still.",
+      "prompt_terms": [
+        "eyeline match"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "sound_bridge",
+      "name": "sound bridge",
+      "aliases": [
+        "audio bridge"
+      ],
+      "definition": "Sound carries across a picture edit to connect adjacent scenes or shots.",
+      "category": "editing_transitions",
+      "how_to_recognise": "Confirm the temporal change by inspecting the sequence, not one still.",
+      "prompt_terms": [
+        "sound bridge"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": null,
+      "status": "draft"
+    }
+  ]
+}

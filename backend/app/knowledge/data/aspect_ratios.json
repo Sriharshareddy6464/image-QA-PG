@@ -1,0 +1,734 @@
+{
+  "topic": "aspect_ratios",
+  "entries": [
+    {
+      "id": "ratio_16_9",
+      "name": "16:9",
+      "aliases": [
+        "16:9",
+        "widescreen",
+        "HDTV",
+        "web video",
+        "YouTube"
+      ],
+      "definition": "A frame shape with width-to-height proportion 16:9 (1.777778).",
+      "category": "aspect_ratios",
+      "how_to_recognise": "Compare frame width with height; this label names the proportion, not the pixel count.",
+      "prompt_terms": [
+        "16:9",
+        "widescreen",
+        "HDTV"
+      ],
+      "conflicts_with": [
+        "ratio_4_3",
+        "ratio_1_1",
+        "ratio_9_16",
+        "ratio_4_5",
+        "ratio_3_2",
+        "ratio_5_4",
+        "ratio_1_37_1",
+        "ratio_1_66_1",
+        "ratio_1_85_1",
+        "ratio_2_1",
+        "ratio_2_20_1",
+        "ratio_2_35_1",
+        "ratio_2_39_1",
+        "ratio_2_76_1"
+      ],
+      "visible_in_still": true,
+      "source": "https://www.adobe.com/au/products/firefly/discover/common-video-aspect-ratios.html",
+      "status": "checked",
+      "decimal": 1.777777778,
+      "common_pixel_sizes": [
+        "1280x720",
+        "1920x1080",
+        "3840x2160"
+      ],
+      "where_used": [
+        "widescreen",
+        "HDTV",
+        "web video",
+        "YouTube"
+      ]
+    },
+    {
+      "id": "ratio_4_3",
+      "name": "4:3",
+      "aliases": [
+        "4:3",
+        "1.33:1",
+        "1.33",
+        "standard-definition television",
+        "classic television",
+        "fullscreen",
+        "historical silent film"
+      ],
+      "definition": "A frame shape with width-to-height proportion 4:3 (1.333333).",
+      "category": "aspect_ratios",
+      "how_to_recognise": "Compare frame width with height; this label names the proportion, not the pixel count.",
+      "prompt_terms": [
+        "4:3",
+        "1.33:1",
+        "1.33"
+      ],
+      "conflicts_with": [
+        "ratio_16_9",
+        "ratio_1_1",
+        "ratio_9_16",
+        "ratio_4_5",
+        "ratio_3_2",
+        "ratio_5_4",
+        "ratio_1_37_1",
+        "ratio_1_66_1",
+        "ratio_1_85_1",
+        "ratio_2_1",
+        "ratio_2_20_1",
+        "ratio_2_35_1",
+        "ratio_2_39_1",
+        "ratio_2_76_1"
+      ],
+      "visible_in_still": true,
+      "source": "https://www.adobe.com/in/creativecloud/video/discover/aspect-ratio.html",
+      "status": "checked",
+      "decimal": 1.333333333,
+      "common_pixel_sizes": [
+        "640x480",
+        "1440x1080"
+      ],
+      "where_used": [
+        "1.33:1",
+        "1.33",
+        "standard-definition television",
+        "classic television",
+        "fullscreen",
+        "historical silent film"
+      ]
+    },
+    {
+      "id": "ratio_1_1",
+      "name": "1:1",
+      "aliases": [
+        "1:1",
+        "square",
+        "social feed",
+        "medium format photo"
+      ],
+      "definition": "A frame shape with width-to-height proportion 1:1 (1.000000).",
+      "category": "aspect_ratios",
+      "how_to_recognise": "Compare frame width with height; this label names the proportion, not the pixel count.",
+      "prompt_terms": [
+        "1:1",
+        "square",
+        "social feed"
+      ],
+      "conflicts_with": [
+        "ratio_16_9",
+        "ratio_4_3",
+        "ratio_9_16",
+        "ratio_4_5",
+        "ratio_3_2",
+        "ratio_5_4",
+        "ratio_1_37_1",
+        "ratio_1_66_1",
+        "ratio_1_85_1",
+        "ratio_2_1",
+        "ratio_2_20_1",
+        "ratio_2_35_1",
+        "ratio_2_39_1",
+        "ratio_2_76_1"
+      ],
+      "visible_in_still": true,
+      "source": "https://www.adobe.com/au/products/firefly/discover/common-video-aspect-ratios.html",
+      "status": "checked",
+      "decimal": 1.0,
+      "common_pixel_sizes": [
+        "1080x1080",
+        "2048x2048"
+      ],
+      "where_used": [
+        "square",
+        "social feed",
+        "medium format photo"
+      ]
+    },
+    {
+      "id": "ratio_9_16",
+      "name": "9:16",
+      "aliases": [
+        "9:16",
+        "vertical video",
+        "phone video",
+        "short-form social"
+      ],
+      "definition": "A frame shape with width-to-height proportion 9:16 (0.562500).",
+      "category": "aspect_ratios",
+      "how_to_recognise": "Compare frame width with height; this label names the proportion, not the pixel count.",
+      "prompt_terms": [
+        "9:16",
+        "vertical video",
+        "phone video"
+      ],
+      "conflicts_with": [
+        "ratio_16_9",
+        "ratio_4_3",
+        "ratio_1_1",
+        "ratio_4_5",
+        "ratio_3_2",
+        "ratio_5_4",
+        "ratio_1_37_1",
+        "ratio_1_66_1",
+        "ratio_1_85_1",
+        "ratio_2_1",
+        "ratio_2_20_1",
+        "ratio_2_35_1",
+        "ratio_2_39_1",
+        "ratio_2_76_1"
+      ],
+      "visible_in_still": true,
+      "source": "https://www.adobe.com/au/products/firefly/discover/common-video-aspect-ratios.html",
+      "status": "checked",
+      "decimal": 0.5625,
+      "common_pixel_sizes": [
+        "1080x1920",
+        "720x1280"
+      ],
+      "where_used": [
+        "vertical video",
+        "phone video",
+        "short-form social"
+      ]
+    },
+    {
+      "id": "ratio_4_5",
+      "name": "4:5",
+      "aliases": [
+        "4:5",
+        "portrait social",
+        "feed portrait"
+      ],
+      "definition": "A frame shape with width-to-height proportion 4:5 (0.800000).",
+      "category": "aspect_ratios",
+      "how_to_recognise": "Compare frame width with height; this label names the proportion, not the pixel count.",
+      "prompt_terms": [
+        "4:5",
+        "portrait social",
+        "feed portrait"
+      ],
+      "conflicts_with": [
+        "ratio_16_9",
+        "ratio_4_3",
+        "ratio_1_1",
+        "ratio_9_16",
+        "ratio_3_2",
+        "ratio_5_4",
+        "ratio_1_37_1",
+        "ratio_1_66_1",
+        "ratio_1_85_1",
+        "ratio_2_1",
+        "ratio_2_20_1",
+        "ratio_2_35_1",
+        "ratio_2_39_1",
+        "ratio_2_76_1"
+      ],
+      "visible_in_still": true,
+      "source": "https://www.adobe.com/au/products/firefly/discover/common-video-aspect-ratios.html",
+      "status": "checked",
+      "decimal": 0.8,
+      "common_pixel_sizes": [
+        "1080x1350"
+      ],
+      "where_used": [
+        "portrait social",
+        "feed portrait"
+      ]
+    },
+    {
+      "id": "ratio_3_2",
+      "name": "3:2",
+      "aliases": [
+        "3:2",
+        "35mm still photography",
+        "full-frame photo",
+        "APS-C photo"
+      ],
+      "definition": "A frame shape with width-to-height proportion 3:2 (1.500000).",
+      "category": "aspect_ratios",
+      "how_to_recognise": "Compare frame width with height; this label names the proportion, not the pixel count.",
+      "prompt_terms": [
+        "3:2",
+        "35mm still photography",
+        "full-frame photo"
+      ],
+      "conflicts_with": [
+        "ratio_16_9",
+        "ratio_4_3",
+        "ratio_1_1",
+        "ratio_9_16",
+        "ratio_4_5",
+        "ratio_5_4",
+        "ratio_1_37_1",
+        "ratio_1_66_1",
+        "ratio_1_85_1",
+        "ratio_2_1",
+        "ratio_2_20_1",
+        "ratio_2_35_1",
+        "ratio_2_39_1",
+        "ratio_2_76_1"
+      ],
+      "visible_in_still": true,
+      "source": "https://www.adobe.com/express/discover/sizes/photo-aspect-ratio",
+      "status": "checked",
+      "decimal": 1.5,
+      "common_pixel_sizes": [
+        "6000x4000",
+        "3000x2000"
+      ],
+      "where_used": [
+        "35mm still photography",
+        "full-frame photo",
+        "APS-C photo"
+      ]
+    },
+    {
+      "id": "ratio_5_4",
+      "name": "5:4",
+      "aliases": [
+        "5:4",
+        "large-format photo",
+        "print portrait"
+      ],
+      "definition": "A frame shape with width-to-height proportion 5:4 (1.250000).",
+      "category": "aspect_ratios",
+      "how_to_recognise": "Compare frame width with height; this label names the proportion, not the pixel count.",
+      "prompt_terms": [
+        "5:4",
+        "large-format photo",
+        "print portrait"
+      ],
+      "conflicts_with": [
+        "ratio_16_9",
+        "ratio_4_3",
+        "ratio_1_1",
+        "ratio_9_16",
+        "ratio_4_5",
+        "ratio_3_2",
+        "ratio_1_37_1",
+        "ratio_1_66_1",
+        "ratio_1_85_1",
+        "ratio_2_1",
+        "ratio_2_20_1",
+        "ratio_2_35_1",
+        "ratio_2_39_1",
+        "ratio_2_76_1"
+      ],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft",
+      "decimal": 1.25,
+      "common_pixel_sizes": [
+        "3000x2400"
+      ],
+      "where_used": [
+        "large-format photo",
+        "print portrait"
+      ]
+    },
+    {
+      "id": "ratio_1_37_1",
+      "name": "1.37:1",
+      "aliases": [
+        "1.37:1",
+        "1.37",
+        "Academy ratio",
+        "Academy aperture",
+        "historical sound film"
+      ],
+      "definition": "A frame shape with width-to-height proportion 1.37:1 (1.370000).",
+      "category": "aspect_ratios",
+      "how_to_recognise": "Compare frame width with height; this label names the proportion, not the pixel count.",
+      "prompt_terms": [
+        "1.37:1",
+        "1.37",
+        "Academy ratio"
+      ],
+      "conflicts_with": [
+        "ratio_16_9",
+        "ratio_4_3",
+        "ratio_1_1",
+        "ratio_9_16",
+        "ratio_4_5",
+        "ratio_3_2",
+        "ratio_5_4",
+        "ratio_1_66_1",
+        "ratio_1_85_1",
+        "ratio_2_1",
+        "ratio_2_20_1",
+        "ratio_2_35_1",
+        "ratio_2_39_1",
+        "ratio_2_76_1"
+      ],
+      "visible_in_still": true,
+      "source": "https://partnerzone.sonypictures.com/assets/downloads/Sony_Pictures_IMF_Specification_v2.1.pdf",
+      "status": "checked",
+      "decimal": 1.37,
+      "common_pixel_sizes": [
+        "1440x1050"
+      ],
+      "where_used": [
+        "1.37",
+        "Academy ratio",
+        "Academy aperture",
+        "historical sound film"
+      ]
+    },
+    {
+      "id": "ratio_1_66_1",
+      "name": "1.66:1",
+      "aliases": [
+        "1.66:1",
+        "1.66",
+        "European flat",
+        "European widescreen"
+      ],
+      "definition": "A frame shape with width-to-height proportion 1.66:1 (1.660000).",
+      "category": "aspect_ratios",
+      "how_to_recognise": "Compare frame width with height; this label names the proportion, not the pixel count.",
+      "prompt_terms": [
+        "1.66:1",
+        "1.66",
+        "European flat"
+      ],
+      "conflicts_with": [
+        "ratio_16_9",
+        "ratio_4_3",
+        "ratio_1_1",
+        "ratio_9_16",
+        "ratio_4_5",
+        "ratio_3_2",
+        "ratio_5_4",
+        "ratio_1_37_1",
+        "ratio_1_85_1",
+        "ratio_2_1",
+        "ratio_2_20_1",
+        "ratio_2_35_1",
+        "ratio_2_39_1",
+        "ratio_2_76_1"
+      ],
+      "visible_in_still": true,
+      "source": "https://partnerzone.sonypictures.com/assets/downloads/Sony_Pictures_IMF_Specification_v2.1.pdf",
+      "status": "checked",
+      "decimal": 1.66,
+      "common_pixel_sizes": [
+        "1992x1200"
+      ],
+      "where_used": [
+        "1.66",
+        "European flat",
+        "European widescreen"
+      ]
+    },
+    {
+      "id": "ratio_1_85_1",
+      "name": "1.85:1",
+      "aliases": [
+        "1.85:1",
+        "1.85",
+        "flat theatrical",
+        "US theatrical widescreen"
+      ],
+      "definition": "A frame shape with width-to-height proportion 1.85:1 (1.850000).",
+      "category": "aspect_ratios",
+      "how_to_recognise": "Compare frame width with height; this label names the proportion, not the pixel count.",
+      "prompt_terms": [
+        "1.85:1",
+        "1.85",
+        "flat theatrical"
+      ],
+      "conflicts_with": [
+        "ratio_16_9",
+        "ratio_4_3",
+        "ratio_1_1",
+        "ratio_9_16",
+        "ratio_4_5",
+        "ratio_3_2",
+        "ratio_5_4",
+        "ratio_1_37_1",
+        "ratio_1_66_1",
+        "ratio_2_1",
+        "ratio_2_20_1",
+        "ratio_2_35_1",
+        "ratio_2_39_1",
+        "ratio_2_76_1"
+      ],
+      "visible_in_still": true,
+      "source": "https://partnerzone.sonypictures.com/assets/downloads/Sony_Pictures_IMF_Specification_v2.1.pdf",
+      "status": "checked",
+      "decimal": 1.85,
+      "common_pixel_sizes": [
+        "1998x1080"
+      ],
+      "where_used": [
+        "1.85",
+        "flat theatrical",
+        "US theatrical widescreen"
+      ]
+    },
+    {
+      "id": "ratio_2_1",
+      "name": "2:1",
+      "aliases": [
+        "2:1",
+        "2.00:1",
+        "Univisium",
+        "wide television"
+      ],
+      "definition": "A frame shape with width-to-height proportion 2:1 (2.000000).",
+      "category": "aspect_ratios",
+      "how_to_recognise": "Compare frame width with height; this label names the proportion, not the pixel count.",
+      "prompt_terms": [
+        "2:1",
+        "2.00:1",
+        "Univisium"
+      ],
+      "conflicts_with": [
+        "ratio_16_9",
+        "ratio_4_3",
+        "ratio_1_1",
+        "ratio_9_16",
+        "ratio_4_5",
+        "ratio_3_2",
+        "ratio_5_4",
+        "ratio_1_37_1",
+        "ratio_1_66_1",
+        "ratio_1_85_1",
+        "ratio_2_20_1",
+        "ratio_2_35_1",
+        "ratio_2_39_1",
+        "ratio_2_76_1"
+      ],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft",
+      "decimal": 2.0,
+      "common_pixel_sizes": [
+        "2160x1080"
+      ],
+      "where_used": [
+        "2.00:1",
+        "Univisium",
+        "wide television"
+      ]
+    },
+    {
+      "id": "ratio_2_20_1",
+      "name": "2.20:1",
+      "aliases": [
+        "2.2:1",
+        "2.20",
+        "65mm flat",
+        "70mm presentation"
+      ],
+      "definition": "A frame shape with width-to-height proportion 2.2:1 (2.200000).",
+      "category": "aspect_ratios",
+      "how_to_recognise": "Compare frame width with height; this label names the proportion, not the pixel count.",
+      "prompt_terms": [
+        "2.20:1",
+        "2.20",
+        "65mm flat"
+      ],
+      "conflicts_with": [
+        "ratio_16_9",
+        "ratio_4_3",
+        "ratio_1_1",
+        "ratio_9_16",
+        "ratio_4_5",
+        "ratio_3_2",
+        "ratio_5_4",
+        "ratio_1_37_1",
+        "ratio_1_66_1",
+        "ratio_1_85_1",
+        "ratio_2_1",
+        "ratio_2_35_1",
+        "ratio_2_39_1",
+        "ratio_2_76_1"
+      ],
+      "visible_in_still": true,
+      "source": "https://partnerzone.sonypictures.com/assets/downloads/Sony_Pictures_IMF_Specification_v2.1.pdf",
+      "status": "checked",
+      "decimal": 2.2,
+      "common_pixel_sizes": [
+        "2376x1080"
+      ],
+      "where_used": [
+        "2.20",
+        "65mm flat",
+        "70mm presentation"
+      ]
+    },
+    {
+      "id": "ratio_2_35_1",
+      "name": "2.35:1",
+      "aliases": [
+        "2.35:1",
+        "2.35",
+        "historical anamorphic",
+        "anamorphic widescreen, pre-1970"
+      ],
+      "definition": "A frame shape with width-to-height proportion 2.35:1 (2.350000).",
+      "category": "aspect_ratios",
+      "how_to_recognise": "Compare frame width with height; this label names the proportion, not the pixel count.",
+      "prompt_terms": [
+        "2.35:1",
+        "2.35",
+        "historical anamorphic"
+      ],
+      "conflicts_with": [
+        "ratio_16_9",
+        "ratio_4_3",
+        "ratio_1_1",
+        "ratio_9_16",
+        "ratio_4_5",
+        "ratio_3_2",
+        "ratio_5_4",
+        "ratio_1_37_1",
+        "ratio_1_66_1",
+        "ratio_1_85_1",
+        "ratio_2_1",
+        "ratio_2_20_1",
+        "ratio_2_39_1",
+        "ratio_2_76_1"
+      ],
+      "visible_in_still": true,
+      "source": "https://partnerzone.sonypictures.com/assets/downloads/Sony_Pictures_IMF_Specification_v2.1.pdf",
+      "status": "checked",
+      "decimal": 2.35,
+      "common_pixel_sizes": [
+        "2538x1080"
+      ],
+      "where_used": [
+        "2.35",
+        "historical anamorphic",
+        "anamorphic widescreen, pre-1970"
+      ]
+    },
+    {
+      "id": "ratio_2_39_1",
+      "name": "2.39:1",
+      "aliases": [
+        "2.39:1",
+        "2.39",
+        "2.40:1",
+        "2.40",
+        "modern anamorphic",
+        "anamorphic",
+        "cinemascope"
+      ],
+      "definition": "A frame shape with width-to-height proportion 2.39:1 (2.390000).",
+      "category": "aspect_ratios",
+      "how_to_recognise": "Compare frame width with height; this label names the proportion, not the pixel count.",
+      "prompt_terms": [
+        "2.39:1",
+        "2.39",
+        "2.40:1"
+      ],
+      "conflicts_with": [
+        "ratio_16_9",
+        "ratio_4_3",
+        "ratio_1_1",
+        "ratio_9_16",
+        "ratio_4_5",
+        "ratio_3_2",
+        "ratio_5_4",
+        "ratio_1_37_1",
+        "ratio_1_66_1",
+        "ratio_1_85_1",
+        "ratio_2_1",
+        "ratio_2_20_1",
+        "ratio_2_35_1",
+        "ratio_2_76_1"
+      ],
+      "visible_in_still": true,
+      "source": "https://partnerzone.sonypictures.com/assets/downloads/Sony_Pictures_IMF_Specification_v2.1.pdf",
+      "status": "checked",
+      "decimal": 2.39,
+      "common_pixel_sizes": [
+        "2581x1080",
+        "4096x1716"
+      ],
+      "where_used": [
+        "2.39",
+        "2.40:1",
+        "2.40",
+        "modern anamorphic",
+        "anamorphic",
+        "cinemascope"
+      ]
+    },
+    {
+      "id": "ratio_2_76_1",
+      "name": "2.76:1",
+      "aliases": [
+        "2.76:1",
+        "2.76",
+        "ultra panavision",
+        "MGM 65"
+      ],
+      "definition": "A frame shape with width-to-height proportion 2.76:1 (2.760000).",
+      "category": "aspect_ratios",
+      "how_to_recognise": "Compare frame width with height; this label names the proportion, not the pixel count.",
+      "prompt_terms": [
+        "2.76:1",
+        "2.76",
+        "ultra panavision"
+      ],
+      "conflicts_with": [
+        "ratio_16_9",
+        "ratio_4_3",
+        "ratio_1_1",
+        "ratio_9_16",
+        "ratio_4_5",
+        "ratio_3_2",
+        "ratio_5_4",
+        "ratio_1_37_1",
+        "ratio_1_66_1",
+        "ratio_1_85_1",
+        "ratio_2_1",
+        "ratio_2_20_1",
+        "ratio_2_35_1",
+        "ratio_2_39_1"
+      ],
+      "visible_in_still": true,
+      "source": "https://www.adobe.com/in/creativecloud/video/discover/aspect-ratio.html",
+      "status": "checked",
+      "decimal": 2.76,
+      "common_pixel_sizes": [
+        "2981x1080"
+      ],
+      "where_used": [
+        "2.76",
+        "ultra panavision",
+        "MGM 65"
+      ]
+    },
+    {
+      "id": "aspect_ratio",
+      "name": "aspect ratio",
+      "aliases": [
+        "aspect_ratio",
+        "frame ratio",
+        "width-to-height ratio"
+      ],
+      "definition": "The proportional relationship between frame width and frame height.",
+      "category": "aspect_ratios",
+      "how_to_recognise": "Measure the frame's width and height; resolution alone does not define its shape.",
+      "prompt_terms": [
+        "aspect ratio",
+        "frame proportions"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "https://www.adobe.com/au/products/firefly/discover/common-video-aspect-ratios.html",
+      "status": "checked"
+    }
+  ]
+}

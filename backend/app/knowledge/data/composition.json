@@ -1,0 +1,246 @@
+{
+  "topic": "composition",
+  "entries": [
+    {
+      "id": "rule_of_thirds",
+      "name": "rule of thirds",
+      "aliases": [
+        "thirds grid"
+      ],
+      "definition": "A composition aid that places important elements near a three-by-three grid's lines or intersections.",
+      "category": "composition",
+      "how_to_recognise": "A composition aid that places important elements near a three-by-three grid's lines or intersections.",
+      "prompt_terms": [
+        "rule of thirds"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "leading_lines",
+      "name": "leading lines",
+      "aliases": [
+        "directional lines"
+      ],
+      "definition": "Visible lines that guide attention toward a subject or through the frame.",
+      "category": "composition",
+      "how_to_recognise": "Visible lines that guide attention toward a subject or through the frame.",
+      "prompt_terms": [
+        "leading lines"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "negative_space",
+      "name": "negative space",
+      "aliases": [
+        "empty space",
+        "breathing room"
+      ],
+      "definition": "Unoccupied image area that shapes emphasis and balance.",
+      "category": "composition",
+      "how_to_recognise": "Unoccupied image area that shapes emphasis and balance.",
+      "prompt_terms": [
+        "negative space"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "symmetry",
+      "name": "symmetry",
+      "aliases": [
+        "symmetrical composition"
+      ],
+      "definition": "A balanced arrangement around an axis or repeated visual structure.",
+      "category": "composition",
+      "how_to_recognise": "A balanced arrangement around an axis or repeated visual structure.",
+      "prompt_terms": [
+        "symmetry"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "foreground",
+      "name": "foreground",
+      "aliases": [
+        "FG"
+      ],
+      "definition": "The nearest visible spatial layer in a composition.",
+      "category": "composition",
+      "how_to_recognise": "The nearest visible spatial layer in a composition.",
+      "prompt_terms": [
+        "foreground"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "midground",
+      "name": "midground",
+      "aliases": [
+        "middle ground"
+      ],
+      "definition": "The spatial layer between foreground and background.",
+      "category": "composition",
+      "how_to_recognise": "The spatial layer between foreground and background.",
+      "prompt_terms": [
+        "midground"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "background",
+      "name": "background",
+      "aliases": [
+        "backdrop",
+        "background"
+      ],
+      "definition": "The farthest visible setting layer behind the main subject.",
+      "category": "composition",
+      "how_to_recognise": "The farthest visible setting layer behind the main subject.",
+      "prompt_terms": [
+        "background"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "frame_within_frame",
+      "name": "frame within frame (composition)",
+      "aliases": [
+        "natural frame"
+      ],
+      "definition": "A foreground or setting boundary visually encloses a subject.",
+      "category": "composition",
+      "how_to_recognise": "A foreground or setting boundary visually encloses a subject.",
+      "prompt_terms": [
+        "frame within frame (composition)"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "negative_space_check",
+      "name": "background detail",
+      "aliases": [
+        "background_detail"
+      ],
+      "definition": "Small backdrop details such as signs, clutter, and surface texture.",
+      "category": "composition",
+      "how_to_recognise": "Small backdrop details such as signs, clutter, and surface texture.",
+      "prompt_terms": [
+        "background detail"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "character_placement_check",
+      "name": "character placement",
+      "aliases": [
+        "character_placement"
+      ],
+      "definition": "A character's position relative to stable scene anchors and other people.",
+      "category": "composition",
+      "how_to_recognise": "A character's position relative to stable scene anchors and other people.",
+      "prompt_terms": [
+        "character placement"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "spatial_check",
+      "name": "spatial understanding",
+      "aliases": [
+        "spatial_understanding"
+      ],
+      "definition": "Visible left-right, depth, overlap, and occlusion relationships among elements.",
+      "category": "composition",
+      "how_to_recognise": "Visible left-right, depth, overlap, and occlusion relationships among elements.",
+      "prompt_terms": [
+        "spatial understanding"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "grid_mapping",
+      "name": "grid mapping",
+      "aliases": [
+        "grid_mapping",
+        "3x3 cell mapping"
+      ],
+      "definition": "A coarse assignment of a subject to one cell in a three-by-three frame grid.",
+      "category": "composition",
+      "how_to_recognise": "A coarse assignment of a subject to one cell in a three-by-three frame grid.",
+      "prompt_terms": [
+        "grid mapping"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "xyz_mapping",
+      "name": "xyz mapping",
+      "aliases": [
+        "xyz_mapping"
+      ],
+      "definition": "Coarse ordinal bands for horizontal, vertical, and depth placement.",
+      "category": "composition",
+      "how_to_recognise": "Coarse ordinal bands for horizontal, vertical, and depth placement.",
+      "prompt_terms": [
+        "xyz mapping"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "posture_gesture",
+      "name": "posture and gesture",
+      "aliases": [
+        "posture_gesture"
+      ],
+      "definition": "Body pose, limb placement, head direction, and hand gesture.",
+      "category": "composition",
+      "how_to_recognise": "Body pose, limb placement, head direction, and hand gesture.",
+      "prompt_terms": [
+        "posture and gesture"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    }
+  ]
+}

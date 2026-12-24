@@ -1,0 +1,647 @@
+{
+  "topic": "shot_sizes",
+  "entries": [
+    {
+      "id": "shot_ews",
+      "name": "extreme wide shot",
+      "aliases": [
+        "EWS",
+        "extreme wide shot",
+        "extreme long shot",
+        "very wide shot",
+        "ews",
+        "els"
+      ],
+      "definition": "A person or object occupies very little of a broad setting.",
+      "category": "shot_sizes",
+      "how_to_recognise": "A person or object occupies very little of a broad setting.",
+      "prompt_terms": [
+        "extreme wide shot",
+        "EWS"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "https://elokuvantaju.aalto.fi/english/study_material/shot/kuvakoko.jsp; sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only); img-qa backend/app/services/prompt_engine/camera_builder.py (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_ws",
+      "name": "wide shot",
+      "aliases": [
+        "WS",
+        "wide shot",
+        "wide"
+      ],
+      "definition": "The subject and substantial surrounding space share the frame.",
+      "category": "shot_sizes",
+      "how_to_recognise": "The subject and substantial surrounding space share the frame.",
+      "prompt_terms": [
+        "wide shot",
+        "WS"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "https://elokuvantaju.aalto.fi/english/study_material/shot/kuvakoko.jsp; sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only); img-qa backend/app/services/prompt_engine/camera_builder.py (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_ls",
+      "name": "long shot",
+      "aliases": [
+        "LS",
+        "long shot"
+      ],
+      "definition": "A full figure appears at a distance with room around it.",
+      "category": "shot_sizes",
+      "how_to_recognise": "A full figure appears at a distance with room around it.",
+      "prompt_terms": [
+        "long shot",
+        "LS"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "https://elokuvantaju.aalto.fi/english/study_material/shot/kuvakoko.jsp; sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only); img-qa backend/app/services/prompt_engine/camera_builder.py (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_fs",
+      "name": "full shot",
+      "aliases": [
+        "FS",
+        "full shot",
+        "full body shot"
+      ],
+      "definition": "A person's body is framed from head to foot.",
+      "category": "shot_sizes",
+      "how_to_recognise": "A person's body is framed from head to foot.",
+      "prompt_terms": [
+        "full shot",
+        "FS"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "https://elokuvantaju.aalto.fi/english/study_material/shot/kuvakoko.jsp; sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only); img-qa backend/app/services/prompt_engine/camera_builder.py (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_mls",
+      "name": "medium long shot",
+      "aliases": [
+        "MLS",
+        "medium long shot",
+        "medium wide shot",
+        "mws",
+        "medium-wide shot"
+      ],
+      "definition": "A figure is framed around knee level and above.",
+      "category": "shot_sizes",
+      "how_to_recognise": "A figure is framed around knee level and above.",
+      "prompt_terms": [
+        "medium long shot",
+        "MLS"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "https://elokuvantaju.aalto.fi/english/study_material/shot/kuvakoko.jsp; sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only); img-qa backend/app/services/prompt_engine/camera_builder.py (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_cowboy",
+      "name": "cowboy shot",
+      "aliases": [
+        "COWBOY",
+        "cowboy shot",
+        "american shot",
+        "three quarter shot"
+      ],
+      "definition": "The subject is framed from roughly mid-thigh upward.",
+      "category": "shot_sizes",
+      "how_to_recognise": "The subject is framed from roughly mid-thigh upward.",
+      "prompt_terms": [
+        "cowboy shot",
+        "COWBOY"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_ms",
+      "name": "medium shot",
+      "aliases": [
+        "MS",
+        "medium shot",
+        "mid shot"
+      ],
+      "definition": "A person is framed around the waist upward.",
+      "category": "shot_sizes",
+      "how_to_recognise": "A person is framed around the waist upward.",
+      "prompt_terms": [
+        "medium shot",
+        "MS"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "https://elokuvantaju.aalto.fi/english/study_material/shot/kuvakoko.jsp; sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only); img-qa backend/app/services/prompt_engine/camera_builder.py (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_mcu",
+      "name": "medium close-up",
+      "aliases": [
+        "MCU",
+        "medium close-up",
+        "medium close up"
+      ],
+      "definition": "A person is framed around the chest upward.",
+      "category": "shot_sizes",
+      "how_to_recognise": "A person is framed around the chest upward.",
+      "prompt_terms": [
+        "medium close-up",
+        "MCU"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "https://elokuvantaju.aalto.fi/english/study_material/shot/kuvakoko.jsp; sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only); img-qa backend/app/services/prompt_engine/camera_builder.py (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_cu",
+      "name": "close-up",
+      "aliases": [
+        "CU",
+        "close-up",
+        "close up",
+        "closeup",
+        "close shot"
+      ],
+      "definition": "A face or object takes much of the image area.",
+      "category": "shot_sizes",
+      "how_to_recognise": "A face or object takes much of the image area.",
+      "prompt_terms": [
+        "close-up",
+        "CU"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "https://elokuvantaju.aalto.fi/english/study_material/shot/kuvakoko.jsp; sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only); img-qa backend/app/services/prompt_engine/camera_builder.py (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_bcu",
+      "name": "big close-up",
+      "aliases": [
+        "BCU",
+        "big close-up",
+        "big close up",
+        "tight close-up"
+      ],
+      "definition": "A face is framed very tightly, with little surrounding space.",
+      "category": "shot_sizes",
+      "how_to_recognise": "A face is framed very tightly, with little surrounding space.",
+      "prompt_terms": [
+        "big close-up",
+        "BCU"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_ecu",
+      "name": "extreme close-up",
+      "aliases": [
+        "ECU",
+        "extreme close-up",
+        "extreme close up",
+        "detail shot",
+        "macro shot"
+      ],
+      "definition": "A small feature or detail fills most of the frame.",
+      "category": "shot_sizes",
+      "how_to_recognise": "A small feature or detail fills most of the frame.",
+      "prompt_terms": [
+        "extreme close-up",
+        "ECU"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "https://elokuvantaju.aalto.fi/english/study_material/shot/kuvakoko.jsp; sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only); img-qa backend/app/services/prompt_engine/camera_builder.py (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_ots",
+      "name": "over-the-shoulder shot",
+      "aliases": [
+        "OTS",
+        "over-the-shoulder",
+        "over the shoulder",
+        "over-the-shoulder shot",
+        "over the shoulder shot"
+      ],
+      "definition": "A foreground shoulder frames another subject or the conversation partner.",
+      "category": "shot_sizes",
+      "how_to_recognise": "A foreground shoulder frames another subject or the conversation partner.",
+      "prompt_terms": [
+        "over-the-shoulder shot",
+        "OTS"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only); img-qa backend/app/services/prompt_engine/camera_builder.py (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_pov",
+      "name": "point-of-view shot",
+      "aliases": [
+        "POV",
+        "point of view",
+        "pov shot",
+        "subjective shot",
+        "pov"
+      ],
+      "definition": "The framing represents what a character is looking at.",
+      "category": "shot_sizes",
+      "how_to_recognise": "The framing represents what a character is looking at.",
+      "prompt_terms": [
+        "point-of-view shot",
+        "POV"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only); img-qa backend/app/services/prompt_engine/camera_builder.py (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_dirtysingle",
+      "name": "dirty single",
+      "aliases": [
+        "DIRTYSINGLE",
+        "dirty single",
+        "dirty single shot"
+      ],
+      "definition": "One main subject shares the frame with a partial foreground person.",
+      "category": "shot_sizes",
+      "how_to_recognise": "One main subject shares the frame with a partial foreground person.",
+      "prompt_terms": [
+        "dirty single",
+        "DIRTYSINGLE"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_cleansingle",
+      "name": "clean single",
+      "aliases": [
+        "CLEANSINGLE",
+        "clean single",
+        "clean single shot"
+      ],
+      "definition": "One subject appears without another person intruding in the frame.",
+      "category": "shot_sizes",
+      "how_to_recognise": "One subject appears without another person intruding in the frame.",
+      "prompt_terms": [
+        "clean single",
+        "CLEANSINGLE"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_oth",
+      "name": "over-the-hip shot",
+      "aliases": [
+        "OTH",
+        "over the hip",
+        "over-the-hip shot",
+        "over the hip shot"
+      ],
+      "definition": "A foreground hip edge frames the view toward another subject.",
+      "category": "shot_sizes",
+      "how_to_recognise": "A foreground hip edge frames the view toward another subject.",
+      "prompt_terms": [
+        "over-the-hip shot",
+        "OTH"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_insert",
+      "name": "insert shot",
+      "aliases": [
+        "INSERT",
+        "insert shot"
+      ],
+      "definition": "A detail is isolated to make an object or action legible.",
+      "category": "shot_sizes",
+      "how_to_recognise": "A detail is isolated to make an object or action legible.",
+      "prompt_terms": [
+        "insert shot",
+        "INSERT"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_establishing",
+      "name": "establishing shot",
+      "aliases": [
+        "ESTABLISHING",
+        "establishing shot"
+      ],
+      "definition": "The frame introduces a location or spatial context.",
+      "category": "shot_sizes",
+      "how_to_recognise": "The frame introduces a location or spatial context.",
+      "prompt_terms": [
+        "establishing shot",
+        "ESTABLISHING"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_cutaway",
+      "name": "cutaway shot",
+      "aliases": [
+        "CUTAWAY",
+        "cutaway",
+        "cutaway shot"
+      ],
+      "definition": "The image shifts attention from the main action to a related element.",
+      "category": "shot_sizes",
+      "how_to_recognise": "The image shifts attention from the main action to a related element.",
+      "prompt_terms": [
+        "cutaway shot",
+        "CUTAWAY"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_reaction",
+      "name": "reaction shot",
+      "aliases": [
+        "REACTION",
+        "reaction shot",
+        "reaction"
+      ],
+      "definition": "The frame emphasizes a character's response.",
+      "category": "shot_sizes",
+      "how_to_recognise": "The frame emphasizes a character's response.",
+      "prompt_terms": [
+        "reaction shot",
+        "REACTION"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_twoshot",
+      "name": "two-shot",
+      "aliases": [
+        "TWOSHOT",
+        "two shot",
+        "two-shot"
+      ],
+      "definition": "Two people are composed together in one frame.",
+      "category": "shot_sizes",
+      "how_to_recognise": "Two people are composed together in one frame.",
+      "prompt_terms": [
+        "two-shot",
+        "TWOSHOT"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only); img-qa backend/app/services/prompt_engine/camera_builder.py (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_threeshot",
+      "name": "three-shot",
+      "aliases": [
+        "THREESHOT",
+        "three shot",
+        "three-shot"
+      ],
+      "definition": "Three people are composed together in one frame.",
+      "category": "shot_sizes",
+      "how_to_recognise": "Three people are composed together in one frame.",
+      "prompt_terms": [
+        "three-shot",
+        "THREESHOT"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_groupshot",
+      "name": "group shot",
+      "aliases": [
+        "GROUPSHOT",
+        "group shot",
+        "ensemble shot"
+      ],
+      "definition": "Several people are composed together in one frame.",
+      "category": "shot_sizes",
+      "how_to_recognise": "Several people are composed together in one frame.",
+      "prompt_terms": [
+        "group shot",
+        "GROUPSHOT"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only); img-qa backend/app/services/prompt_engine/camera_builder.py (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_reverse",
+      "name": "reverse angle shot",
+      "aliases": [
+        "REVERSE",
+        "reverse shot",
+        "reverse angle",
+        "reverse angle shot"
+      ],
+      "definition": "The camera shows the opposite side of an established exchange.",
+      "category": "shot_sizes",
+      "how_to_recognise": "The camera shows the opposite side of an established exchange.",
+      "prompt_terms": [
+        "reverse angle shot",
+        "REVERSE"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_silhouette",
+      "name": "silhouette shot",
+      "aliases": [
+        "SILHOUETTE",
+        "silhouette shot",
+        "silhouette"
+      ],
+      "definition": "A subject reads mainly as a dark outline against brighter surroundings.",
+      "category": "shot_sizes",
+      "how_to_recognise": "A subject reads mainly as a dark outline against brighter surroundings.",
+      "prompt_terms": [
+        "silhouette shot",
+        "SILHOUETTE"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_frameinframe",
+      "name": "frame within a frame",
+      "aliases": [
+        "FRAMEINFRAME",
+        "frame within a frame",
+        "frame in frame",
+        "framed shot"
+      ],
+      "definition": "A doorway, window, or other boundary encloses the subject.",
+      "category": "shot_sizes",
+      "how_to_recognise": "A doorway, window, or other boundary encloses the subject.",
+      "prompt_terms": [
+        "frame within a frame",
+        "FRAMEINFRAME"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_reflection",
+      "name": "reflection shot",
+      "aliases": [
+        "REFLECTION",
+        "reflection shot",
+        "mirror shot"
+      ],
+      "definition": "The subject is seen through a reflective surface.",
+      "category": "shot_sizes",
+      "how_to_recognise": "The subject is seen through a reflective surface.",
+      "prompt_terms": [
+        "reflection shot",
+        "REFLECTION"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_broll",
+      "name": "B-roll",
+      "aliases": [
+        "BROLL",
+        "b-roll",
+        "b roll",
+        "broll",
+        "cover shot"
+      ],
+      "definition": "Supplemental coverage illustrates or supports the main material.",
+      "category": "shot_sizes",
+      "how_to_recognise": "Supplemental coverage illustrates or supports the main material.",
+      "prompt_terms": [
+        "B-roll",
+        "BROLL"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "profile_shot",
+      "name": "profile shot",
+      "aliases": [
+        "profile",
+        "side profile"
+      ],
+      "definition": "A side-on view that shows the subject's outline and one side of the face or body.",
+      "category": "shot_sizes",
+      "how_to_recognise": "The nose or torso points sideways, revealing a side view.",
+      "prompt_terms": [
+        "profile framing"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "img-qa backend/app/services/prompt_engine/camera_builder.py (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_size",
+      "name": "shot size",
+      "aliases": [
+        "framing scale"
+      ],
+      "definition": "How much of a subject or setting occupies the frame.",
+      "category": "shot_sizes",
+      "how_to_recognise": "Compare subject coverage from tight detail through full scene.",
+      "prompt_terms": [
+        "shot size"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "camera_over_shoulder_abbrev",
+      "name": "over-the-shoulder abbreviation",
+      "aliases": [
+        "O.S.S.",
+        "OSS"
+      ],
+      "definition": "A shorthand used in some shot lists for an over-the-shoulder view.",
+      "category": "shot_sizes",
+      "how_to_recognise": "Resolve from the shot-list context; it is not the screenplay O.S. cue.",
+      "prompt_terms": [
+        "over-the-shoulder framing"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    }
+  ],
+  "ambiguities": {
+    "MONTAGE": [
+      "montage_shot",
+      "montage_edit"
+    ]
+  },
+  "draft_aliases": {
+    "मध्यम शॉट": "shot_ms",
+    "क्लोज़ अप": "shot_cu",
+    "वाइड शॉट": "shot_ws",
+    "एक्सट्रीम क्लोज़ अप": "shot_ecu"
+  }
+}

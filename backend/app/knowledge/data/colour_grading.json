@@ -1,0 +1,176 @@
+{
+  "topic": "colour_grading",
+  "entries": [
+    {
+      "id": "white_balance",
+      "name": "white balance",
+      "aliases": [
+        "color temperature balance"
+      ],
+      "definition": "A camera or post adjustment that neutralizes a chosen reference white.",
+      "category": "colour_grading",
+      "how_to_recognise": "A camera or post adjustment that neutralizes a chosen reference white.",
+      "prompt_terms": [
+        "white balance"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "contrast_grade",
+      "name": "contrast grade",
+      "aliases": [
+        "contrast curve"
+      ],
+      "definition": "A tonal adjustment that changes separation between dark and bright values.",
+      "category": "colour_grading",
+      "how_to_recognise": "A tonal adjustment that changes separation between dark and bright values.",
+      "prompt_terms": [
+        "contrast grade"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "saturation",
+      "name": "saturation",
+      "aliases": [
+        "chroma intensity"
+      ],
+      "definition": "The strength of color relative to a neutral gray of similar brightness.",
+      "category": "colour_grading",
+      "how_to_recognise": "The strength of color relative to a neutral gray of similar brightness.",
+      "prompt_terms": [
+        "saturation"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "hue",
+      "name": "hue shift",
+      "aliases": [
+        "color hue"
+      ],
+      "definition": "A shift in the perceived color family of image values.",
+      "category": "colour_grading",
+      "how_to_recognise": "A shift in the perceived color family of image values.",
+      "prompt_terms": [
+        "hue shift"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "lift_gamma_gain",
+      "name": "lift gamma gain",
+      "aliases": [
+        "LGG",
+        "three-way color correction"
+      ],
+      "definition": "Separate shadow, midtone, and highlight controls used to shape color and tone.",
+      "category": "colour_grading",
+      "how_to_recognise": "Separate shadow, midtone, and highlight controls used to shape color and tone.",
+      "prompt_terms": [
+        "lift gamma gain"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "look",
+      "name": "color look",
+      "aliases": [
+        "grade look"
+      ],
+      "definition": "A chosen overall color and tone character applied consistently to footage.",
+      "category": "colour_grading",
+      "how_to_recognise": "A chosen overall color and tone character applied consistently to footage.",
+      "prompt_terms": [
+        "color look"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "warm_grade",
+      "name": "warm grade",
+      "aliases": [
+        "warm color palette"
+      ],
+      "definition": "A grade that leans image colors toward amber, yellow, or red.",
+      "category": "colour_grading",
+      "how_to_recognise": "A grade that leans image colors toward amber, yellow, or red.",
+      "prompt_terms": [
+        "warm grade"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "cool_grade",
+      "name": "cool grade",
+      "aliases": [
+        "cool color palette"
+      ],
+      "definition": "A grade that leans image colors toward blue or cyan.",
+      "category": "colour_grading",
+      "how_to_recognise": "A grade that leans image colors toward blue or cyan.",
+      "prompt_terms": [
+        "cool grade"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "day_for_night",
+      "name": "day for night",
+      "aliases": [
+        "day-for-night"
+      ],
+      "definition": "A night appearance created from daylight photography through exposure and color choices.",
+      "category": "colour_grading",
+      "how_to_recognise": "A night appearance created from daylight photography through exposure and color choices.",
+      "prompt_terms": [
+        "day for night"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "bleach_bypass",
+      "name": "bleach bypass",
+      "aliases": [
+        "silver retention"
+      ],
+      "definition": "A high-contrast, reduced-saturation look inspired by retaining silver in processing.",
+      "category": "colour_grading",
+      "how_to_recognise": "A high-contrast, reduced-saturation look inspired by retaining silver in processing.",
+      "prompt_terms": [
+        "bleach bypass"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    }
+  ]
+}
