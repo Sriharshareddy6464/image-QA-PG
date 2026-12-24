@@ -9,6 +9,7 @@ import {
   getImageDetections,
   listImageDetectionRuns,
 } from "../services/sessionApi";
+import DetectionOverlay from "./DetectionOverlay";
 
 const ACCENTS = {
   sage: {
@@ -79,6 +80,9 @@ export default function DetectionEvidence({
   scope,
   parentId,
   assetId,
+  imageSrc,
+  imageAlt = "Original image with object detection boxes",
+  analysisStatus,
   accent = "sage",
   refreshKey = "",
 }) {
@@ -88,6 +92,7 @@ export default function DetectionEvidence({
   const [error, setError] = useState("");
   const [expanded, setExpanded] = useState(false);
   const [historyBusy, setHistoryBusy] = useState(false);
+  const [selectedId, setSelectedId] = useState(null);
 
   const palette = ACCENTS[accent] ?? ACCENTS.sage;
 
@@ -151,9 +156,10 @@ export default function DetectionEvidence({
 
   if (loading && !evidence) {
     return (
-      <p className="mt-2 font-mono text-[8.5px] uppercase tracking-[0.12em] text-muted/50">
-        Loading detection evidence…
-      </p>
+      <div>
+        {imageSrc ? <DetectionOverlay imageSrc={imageSrc} imageAlt={imageAlt} status="processing" /> : null}
+        <p className="mt-1 font-mono text-[8.5px] uppercase tracking-[0.12em] text-muted/50">Loading detection evidence…</p>
+      </div>
     );
   }
 
@@ -167,9 +173,10 @@ export default function DetectionEvidence({
 
   if (!evidence?.run) {
     return (
-      <p className="mt-2 font-mono text-[8.5px] uppercase tracking-[0.12em] text-muted/50">
-        No object detection evidence yet
-      </p>
+      <div>
+        {imageSrc ? <DetectionOverlay imageSrc={imageSrc} imageAlt={imageAlt} status={analysisStatus === "queued" || analysisStatus === "processing" ? "processing" : "unavailable"} /> : null}
+        <p className="mt-1 font-mono text-[8.5px] uppercase tracking-[0.12em] text-muted/50">No object detection evidence yet</p>
+      </div>
     );
   }
 
@@ -181,6 +188,7 @@ export default function DetectionEvidence({
   const filtered = evidence.filtered_detections ?? [];
   const degraded = run.status !== "ok" || run.readiness?.status !== "ready";
   const modelLabel = run.model_name || run.model_id || run.model || "detector";
+  const imageStatus = run.status === "ok" ? "ok" : run.status;
 
   return (
     <div className={`mt-2 rounded-lg border ${palette.border} bg-ink/40 px-2.5 py-2`}>
@@ -218,6 +226,18 @@ export default function DetectionEvidence({
           {run.error_code ? ` (${run.error_code})` : ""}
         </p>
       ) : null}
+      {imageSrc ? (
+        <DetectionOverlay
+          imageSrc={imageSrc}
+          imageAlt={imageAlt}
+          status={imageStatus}
+          accepted={accepted}
+          filtered={filtered}
+          selectedId={selectedId}
+          onSelect={setSelectedId}
+        />
+      ) : null}
+      <p className="mt-1 font-mono text-[8px] text-muted/55">Person boxes show generic detections only; they do not identify characters.</p>
       <div className="mt-1 flex flex-wrap items-center justify-between gap-1.5">
         <span className="font-mono text-[8px] uppercase tracking-[0.12em] text-muted/55">
           {formatTimestamp(run.created_at)}
@@ -260,7 +280,9 @@ export default function DetectionEvidence({
           {accepted.length ? (
             <ul className="space-y-1">
               {accepted.map((item) => (
-                <DetectionItem key={item.id} item={item} />
+                <button type="button" key={item.id} onClick={() => setSelectedId(item.detection_id)} className={`block w-full text-left ${item.detection_id === selectedId ? "rounded ring-1 ring-sage" : ""}`}>
+                  <DetectionItem item={item} />
+                </button>
               ))}
             </ul>
           ) : (
@@ -277,7 +299,9 @@ export default function DetectionEvidence({
               </summary>
               <ul className="mt-1 space-y-1">
                 {filtered.map((item) => (
-                  <DetectionItem key={item.id} item={item} />
+                  <button type="button" key={item.id} onClick={() => setSelectedId(item.detection_id)} className={`block w-full text-left ${item.detection_id === selectedId ? "rounded ring-1 ring-amber" : ""}`}>
+                    <DetectionItem item={item} />
+                  </button>
                 ))}
               </ul>
             </details>
