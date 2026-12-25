@@ -1,11 +1,12 @@
 import BatchDetail from "./pages/BatchDetail";
 import BatchStudio from "./pages/BatchStudio";
 import ChatStudio from "./pages/ChatStudio";
-import Dashboard from "./pages/Dashboard";
 import ProjectDetail from "./pages/ProjectDetail";
 import ProjectStudio from "./pages/ProjectStudio";
+import QueryDashboard from "./pages/QueryDashboard";
 import SessionDetail from "./pages/SessionDetail";
 import Workflow from "./pages/Workflow";
+import Workspace from "./pages/Workspace";
 import SiteHeader from "./components/SiteHeader";
 import { matchRoute, navigate, ROUTES, useRoute } from "./router";
 
@@ -39,7 +40,17 @@ export default function App() {
 
   switch (route.name) {
     case "dashboard":
-      return <Dashboard />;
+      return <QueryDashboard />;
+    case "workspace":
+      return <Workspace mode="empty" />;
+    case "workspaceBatch":
+      return <Workspace mode="batch" />;
+    case "workspaceProject":
+      return <Workspace mode="project" />;
+    case "querySource":
+      return <Workspace mode="querySource" sessionId={route.params.sessionId} />;
+    case "queryFiles":
+      return <Workspace mode="queryFiles" sessionId={route.params.sessionId} />;
     case "session":
       return <SessionDetail key={route.params.sessionId} sessionId={route.params.sessionId} />;
     case "project":
