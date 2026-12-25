@@ -441,8 +441,46 @@ def _header_signals(headers: list) -> dict:
     }
 
 
+def _has_header(headers: list, target: str) -> bool:
+    """Check if any header normalizes to the target name."""
+    for h in headers:
+        nh = docs.normalize_header(h)
+        cc = _compact(h)
+        if nh == target or cc == target:
+            return True
+    return False
+
+
 def classify_headers(headers: list) -> str | None:
     """Classify columns only. Returns kind, 'mixed', or None."""
+    lookup = _header_lookup(headers)
+
+    # ING-3: specific header combinations take priority
+    # 1. Name | Prompt | Image Link -> characters (but not if Scene/Shot dominate)
+    has_name = _has_header(headers, "name")
+    has_prompt = _has_header(headers, "prompt")
+    has_image_link = _has_header(headers, "image link") or any(
+        "image link" in (docs.normalize_header(h) or "").lower() for h in headers
+    )
+    has_mastershot_id = _has_header(headers, "master shot id")
+    has_scene = _has_header(headers, "scene")
+    has_shot = _has_header(headers, "shot")
+
+    # ING-3: Name | Prompt | Image Link -> characters
+    # (only if Master Shot ID is not present and Scene/Shot are not both present)
+    if has_name and has_prompt and has_image_link and not has_mastershot_id:
+        if not (has_scene and has_shot):
+            return "characters"
+
+    # ING-3: Master Shot ID | Scene | ... -> master_shots
+    if has_mastershot_id and has_scene and not has_shot:
+        return "master_shots"
+
+    # ING-3: Scene | Shot | ... -> production_shots
+    # (if not already caught as master_shots above)
+    if has_scene and has_shot and not has_mastershot_id:
+        return "production_shots"
+
     signals = _header_signals(headers)
     prod_id = signals["prod_id"]
     prod_specific = signals["prod_specific"]

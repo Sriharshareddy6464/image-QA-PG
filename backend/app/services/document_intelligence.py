@@ -11,9 +11,9 @@ import re
 from pathlib import Path
 
 SCENE_HEADING = re.compile(
-    r"^\s*(?:(?:SCENE\s+)?(\d{1,4})\s*(?:[.):\-–—]\s*|\s+))?"
-    r"(INT\.?\s*/\s*EXT\.?|I/E\.?|INT\.?|EXT\.?)"
-    r"\s*[-–—.:]?\s+(.+)$",
+    r"^\s*(?:(?:SCENE\s+)?(\d{1,4})\s*)?"
+    r"(INT\.?\s*/\s*EXT\.?|I/E\.?|INT\.?|EXT\.)"
+    r"(?:[-–—.:]\s*)?\s*(.+)$",
     re.I,
 )
 SCENE_NUMBER = re.compile(r"^\s*(?:SCENE\s+)?(\d{1,4})(?:[.)]|\s*[-–—])\s*(.+)$", re.I)
@@ -109,10 +109,38 @@ def _strip_scene_prefix(text: str) -> tuple[int | None, str]:
 
 def parse_scene_heading(line: str) -> dict | None:
     """Parse a screenplay slugline and keep its own scene number if present."""
-    match = SCENE_HEADING.match(str(line or "").strip())
+    line = str(line or "").strip()
+    # ING-3 rule: after INT or EXT there must be a dot, dash, colon, slash or space.
+    # A letter straight after INT or EXT means it is not a heading.
+    # Check if line starts with INT/EXT followed by a valid delimiter.
+    upper = line.upper()
+    has_valid_delimiter = False
+    if upper.startswith("INT ") or upper.startswith("INT.") or upper.startswith("INT-") or upper.startswith("INT:") or upper.startswith("INT/"):
+        has_valid_delimiter = True
+    elif upper.startswith("EXT ") or upper.startswith("EXT.") or upper.startswith("EXT-") or upper.startswith("EXT:") or upper.startswith("EXT/"):
+        has_valid_delimiter = True
+    
+    if not has_valid_delimiter:
+        # Check for INT/EXT without space/delimiter (e.g., "INTRODUCTION", "INTERCOM")
+        # These should not match as headings
+        # Check if the line contains INT or EXT at the start followed immediately by a letter
+        if upper.startswith("INT") and not upper.startswith(("INT ", "INT.", "INT-", "INT:", "INT/")):
+            return None
+        if upper.startswith("EXT") and not upper.startswith(("EXT ", "EXT.", "EXT-", "EXT:", "EXT/")):
+            return None
+    
+    match = SCENE_HEADING.match(line)
     if not match:
         return None
-    raw_number, raw_slug, rest = match.groups()
+    groups = match.groups()
+    if len(groups) == 3:
+        # Original regex format: raw_number, raw_slug, rest
+        raw_number, raw_slug, rest = groups
+        number = int(raw_number) if raw_number else None
+    else:
+        # Simplified regex format: raw_slug, rest
+        raw_slug, rest = groups
+        number = _strip_scene_prefix(rest)[0]
     compact = re.sub(r"\s+", "", raw_slug.upper())
     if "/" in compact or compact.startswith("I/E"):
         slug = "INT/EXT."
@@ -135,7 +163,6 @@ def parse_scene_heading(line: str) -> dict | None:
             time_of_day = rest[found.start() :].strip()
     location = location.strip(" .,-")
     time_of_day = time_of_day.strip(" .,-")
-    number = int(raw_number) if raw_number else None
     return {
         "number": number,
         "heading": f"{slug} {rest}".strip(),
@@ -166,9 +193,13 @@ def parse_screenplay(text: str, *, asset_id: str, filename: str) -> list[dict]:
     lines = text.splitlines()
     scenes: list[dict] = []
     current: dict | None = None
+    has_numbered = False
 
     def close() -> None:
+        nonlocal has_numbered
         if current is not None:
+            if current.get("scene_index") is not None:
+                has_numbered = True
             current["description"] = " ".join(current.pop("_action")).strip()
             scenes.append(current)
 
@@ -198,6 +229,7 @@ def parse_screenplay(text: str, *, asset_id: str, filename: str) -> list[dict]:
                 ),
                 "source_kind": "screenplay",
                 "_action": [],
+                "number_inferred": False,
             }
             continue
         if current is None:
@@ -217,6 +249,15 @@ def parse_screenplay(text: str, *, asset_id: str, filename: str) -> list[dict]:
         current["_action"].append(line)
 
     close()
+
+    # If no scene had a number, assign 1..N in order and mark as inferred
+    if not has_numbered:
+        for i, scene in enumerate(scenes, start=1):
+            if scene["scene_index"] is None:
+                scene["scene_index"] = i
+                scene["scene_key"] = str(i)
+                scene["number_inferred"] = True
+
     return scenes
 
 

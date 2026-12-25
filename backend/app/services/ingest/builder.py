@@ -47,11 +47,13 @@ SCHEMA_FIELDS = {
         "camera_angle",
         "prompt",
     ],
+    "setups": ["id", "environment", "characters", "time", "master_shot_refs", "shots", "derived", "source"],
 }
 
 LIST_FIELDS = {
     "scenes": {"characters"},
     "production_shots": {"characters", "props"},
+    "setups": {"characters", "shots"},
 }
 
 FIELD_GAP_NAMES = {
@@ -477,11 +479,13 @@ def _production_record(
 ) -> dict:
     shot_id = _clean_value(values.get("shot"))
     raw_scene = _clean_value(values.get("scene"))
+    raw_time = _clean_value(values.get("time"))
     raw = {
         "scene": raw_scene,
         "characters": _split_tokens(values.get("characters")),
         "environment": _clean_value(values.get("environment")),
         "master_shot_ref": _clean_value(values.get("master_shot_ref")),
+        "time": raw_time,
     }
     scene_ref = raw_scene or _scene_ref_from_shot_id(shot_id)
     record = {
@@ -1389,6 +1393,7 @@ def _entity_output(kind: str, group: dict) -> dict:
             "prompt": group.get("prompt"),
             "raw": dict(group.get("raw") or {}),
             "links": list(group.get("links") or []),
+            "setup_id": group.get("setup_id"),
         }
     else:
         result = {field: group.get(field) for field in fields}
@@ -1411,6 +1416,7 @@ def build_project(files) -> dict:
         "scenes": [],
         "master_shots": [],
         "production_shots": [],
+        "setups": [],
     }
     gaps: list[dict] = []
     conflicts: list[dict] = []
@@ -1434,6 +1440,67 @@ def build_project(files) -> dict:
     _resolve_all(merged, gaps)
     gaps = _group_gaps(gaps)
 
+    # --- Part B: Production script stacks (setups) ---
+    # Derive setups from production shots: group by (environment, characters, time)
+    # Day and night are different setups; unknown time = a gap, not a merge
+    production_shots = merged["production_shots"]
+    # Build a lookup from scene index to time_of_day from screenplay scenes
+    scene_time_lookup = {}
+    for scene in merged.get("scenes", []):
+        scene_idx = scene.get("scene_index") or scene.get("scene")
+        if scene_idx is not None:
+            # Normalize scene index to string for lookup
+            scene_key = str(scene_idx)
+            scene_time_lookup[scene_key] = scene.get("time_of_day") or scene.get("time") or ""
+    
+    setup_counter = 0
+    setup_by_key: dict[tuple, dict] = {}
+    
+    for shot in production_shots:
+        env = shot.get("environment") or ""
+        chars = shot.get("characters") or []
+        # Get time from shot's own fields first, then from scene lookup
+        time = shot.get("time_of_day") or shot.get("time")
+        if not time:
+            # Try to get time from the scene in the screenplay
+            scene_idx = shot.get("scene")
+            if scene_idx is not None:
+                time = scene_time_lookup.get(str(scene_idx), "")
+        # Normalize time: DAY/night are different; normalize to upper
+        time_norm = time.upper().strip() if time else ""
+        # Unknown time is a gap, not a merge - don't group if time is unknown/missing
+        if not time_norm:
+            # Shots with unknown time each get their own setup keyed by (env, chars)
+            key = (env, tuple(sorted(chars)))
+        else:
+            key = (env, tuple(sorted(chars)), time_norm)
+        
+        if key not in setup_by_key:
+            setup_counter += 1
+            setup_id = f"SET{setup_counter:03d}"
+            # Deduplicate shots list when creating a new setup
+            existing_shots = setup_by_key[key]["shots"] if key in setup_by_key else []
+            setup_by_key[key] = {
+                "id": setup_id,
+                "environment": env if env else None,
+                "characters": chars if chars else [],
+                "time": time_norm if time_norm else None,
+                "master_shot_refs": [],
+                "shots": [shot.get("shot_id", shot.get("shot", "")) or None],
+                "derived": False,
+                "source": shot.get("source", {}),
+            }
+        else:
+            # Append shot to existing setup, avoiding duplicates
+            new_shot = shot.get("shot_id", shot.get("shot", "")) or None
+            if new_shot and new_shot not in setup_by_key[key]["shots"]:
+                setup_by_key[key]["shots"].append(new_shot)
+        # Add setup_id to the shot
+        shot["setup_id"] = setup_by_key[key]["id"]
+    
+    # Convert setups to output format
+    merged["setups"] = list(setup_by_key.values())
+    
     return {
         "schema": "project.v1",
         "characters": [_entity_output("characters", g) for g in merged["characters"]],
@@ -1443,6 +1510,7 @@ def build_project(files) -> dict:
         "production_shots": [
             _entity_output("production_shots", g) for g in merged["production_shots"]
         ],
+        "setups": [_entity_output("setups", g) for g in merged["setups"]],
         "gaps": gaps,
         "conflicts": conflicts,
     }
