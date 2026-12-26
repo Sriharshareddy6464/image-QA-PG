@@ -5,6 +5,7 @@ from app.schemas.query_run_schema import (
     QueryRunCreate,
     QueryRunDetection,
     QueryRunResult,
+    QueryRunResultUpdate,
 )
 from app.services import query_runs as run_service
 from app.services.queue import queue
@@ -35,7 +36,7 @@ def _schema(record: run_service.QueryRunRecord) -> QueryRun:
                 sort_status=item.sort_status,
                 sort_reason=item.sort_reason,
                 not_detected=None,
-                verdict=None,
+                verdict=item.verdict,
                 reason=item.reason,
             )
             for item in record.results
@@ -68,4 +69,33 @@ async def latest_query_run(session_id: str) -> QueryRun:
     record = run_service.store.latest(session_id)
     if record is None:
         raise HTTPException(status_code=404, detail="No query run found.")
+    return _schema(record)
+
+
+@router.patch("/{session_id}/runs/latest/results/{file_id}", response_model=QueryRun)
+async def update_query_run_result(
+    session_id: str,
+    file_id: str,
+    payload: QueryRunResultUpdate,
+) -> QueryRun:
+    try:
+        record = run_service.store.update_result(
+            session_id,
+            file_id,
+            fields_set=set(payload.model_fields_set),
+            verdict=payload.verdict,
+            reason=payload.reason,
+            master_id=payload.master_id,
+        )
+    except KeyError as exc:
+        label = str(exc.args[0]) if exc.args else "item"
+        if label == "file":
+            raise HTTPException(status_code=404, detail="Shot result not found.") from exc
+        if label == "run":
+            raise HTTPException(status_code=404, detail="No query run found.") from exc
+        raise HTTPException(status_code=404, detail="Query session not found.") from exc
+    except run_service.ActiveQueryRunError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     return _schema(record)

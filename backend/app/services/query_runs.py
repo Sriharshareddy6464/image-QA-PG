@@ -46,6 +46,7 @@ class QueryRunResultRecord:
     master_id: str | None
     sort_status: str | None
     sort_reason: str | None
+    verdict: str | None
     reason: str | None
 
 
@@ -98,6 +99,7 @@ class QueryRunStore:
             master_id=row.master_id,
             sort_status=row.sort_status,
             sort_reason=row.sort_reason,
+            verdict=row.verdict,
             reason=row.reason,
         )
 
@@ -145,6 +147,29 @@ class QueryRunStore:
                 ).all()
                 if not shots:
                     raise ValueError("Add at least one shot before starting a check.")
+                valid_master_ids = set(
+                    session.scalars(
+                        select(QuerySessionFileRow.id).where(
+                            QuerySessionFileRow.query_session_id == session_id,
+                            QuerySessionFileRow.kind == "master",
+                        )
+                    ).all()
+                )
+                previous_run = session.scalar(
+                    select(QueryRunRow)
+                    .where(QueryRunRow.session_id == session_id)
+                    .order_by(QueryRunRow.created_at.desc(), QueryRunRow.seq.desc())
+                    .limit(1)
+                )
+                previous_by_file: dict[str, QueryRunResultRow] = {}
+                if previous_run is not None:
+                    prev_rows = session.scalars(
+                        select(QueryRunResultRow).where(
+                            QueryRunResultRow.run_id == previous_run.id
+                        )
+                    ).all()
+                    previous_by_file = {item.file_id: item for item in prev_rows}
+
                 row = QueryRunRow(
                     id=run_id,
                     session_id=session_id,
@@ -156,10 +181,28 @@ class QueryRunStore:
                 )
                 session.add(row)
                 session.flush()
-                session.add_all(
-                    QueryRunResultRow(run_id=run_id, file_id=shot.id, status="waiting", detections_json="[]")
-                    for shot in shots
-                )
+                new_results: list[QueryRunResultRow] = []
+                for shot in shots:
+                    prev = previous_by_file.get(shot.id)
+                    carried_user_master = (
+                        prev.user_master_id
+                        if prev is not None and prev.user_master_id in valid_master_ids
+                        else None
+                    )
+                    new_results.append(
+                        QueryRunResultRow(
+                            run_id=run_id,
+                            file_id=shot.id,
+                            status="waiting",
+                            detections_json="[]",
+                            verdict=prev.verdict if prev is not None else None,
+                            reason=prev.reason if prev is not None else None,
+                            user_master_id=carried_user_master,
+                            master_id=carried_user_master,
+                            sort_status="sorted" if carried_user_master is not None else None,
+                        )
+                    )
+                session.add_all(new_results)
         except IntegrityError as exc:
             raise ActiveQueryRunError("A query run is already active for this session.") from exc
         result = self.get(run_id)
@@ -222,13 +265,101 @@ class QueryRunStore:
             result.width = width
             result.height = height
             result.detections_json = json.dumps(detections or [], separators=(",", ":"))
-            result.master_id = master_id
-            result.sort_status = sort_status
+            result.auto_master_id = master_id
+            result.auto_sort_status = sort_status
             result.sort_reason = sort_reason
+            if result.user_master_id is not None:
+                master_exists = session.scalar(
+                    select(QuerySessionFileRow.id).where(
+                        QuerySessionFileRow.query_session_id == run.session_id,
+                        QuerySessionFileRow.id == result.user_master_id,
+                        QuerySessionFileRow.kind == "master",
+                    )
+                )
+                if master_exists is not None:
+                    result.master_id = result.user_master_id
+                    result.sort_status = "sorted"
+                else:
+                    result.user_master_id = None
+                    result.master_id = master_id
+                    result.sort_status = sort_status
+            else:
+                result.master_id = master_id
+                result.sort_status = sort_status
             if reason is not None:
                 result.reason = reason
             run.done += 1
             return True
+
+    def update_result(
+        self,
+        session_id: str,
+        file_id: str,
+        *,
+        fields_set: set[str],
+        verdict: str | None = None,
+        reason: str | None = None,
+        master_id: str | None = None,
+    ) -> QueryRunRecord:
+        with self._lock, self._factory.begin() as session:
+            if session.get(QuerySessionRow, session_id) is None:
+                raise KeyError("session")
+            run = session.scalar(
+                select(QueryRunRow)
+                .where(QueryRunRow.session_id == session_id)
+                .order_by(QueryRunRow.created_at.desc(), QueryRunRow.seq.desc())
+                .limit(1)
+            )
+            if run is None:
+                raise KeyError("run")
+            if run.status in {"queued", "running"}:
+                raise ActiveQueryRunError("Cannot edit results while a check run is active.")
+            result = session.scalar(
+                select(QueryRunResultRow).where(
+                    QueryRunResultRow.run_id == run.id,
+                    QueryRunResultRow.file_id == file_id,
+                )
+            )
+            if result is None:
+                raise KeyError("file")
+
+            if "verdict" in fields_set:
+                if verdict is not None and verdict not in {"correct", "wrong", "redo"}:
+                    raise ValueError("verdict must be correct, wrong, redo or null.")
+                result.verdict = verdict
+
+            if "reason" in fields_set:
+                if reason is None:
+                    result.reason = None
+                else:
+                    if len(reason) > 1000:
+                        raise ValueError("reason must be at most 1000 characters.")
+                    result.reason = reason.strip() or None
+
+            if "master_id" in fields_set:
+                if master_id is None or (isinstance(master_id, str) and not master_id.strip()):
+                    result.user_master_id = None
+                    result.master_id = result.auto_master_id
+                    result.sort_status = result.auto_sort_status
+                else:
+                    exists = session.scalar(
+                        select(QuerySessionFileRow.id).where(
+                            QuerySessionFileRow.query_session_id == session_id,
+                            QuerySessionFileRow.id == master_id,
+                            QuerySessionFileRow.kind == "master",
+                        )
+                    )
+                    if exists is None:
+                        raise ValueError("master_id must be a master shot of this session.")
+                    result.user_master_id = master_id
+                    result.master_id = master_id
+                    result.sort_status = "sorted"
+
+            run_id = run.id
+        updated = self.get(run_id)
+        if updated is None:
+            raise RuntimeError("Updated query run could not be read.")
+        return updated
 
     def finish(self, run_id: str) -> bool:
         with self._lock, self._factory.begin() as session:

@@ -91,6 +91,9 @@ function normalizeXYWHBox(box) {
 }
 
 function verdictInfo(result) {
+  if (result?.verdict === "correct") return VERDICT_META.correct;
+  if (result?.verdict === "wrong") return VERDICT_META.wrong;
+  if (result?.verdict === "redo") return VERDICT_META.redo;
   if (result?.status === "failed") {
     return {
       label: "Failed",
@@ -100,9 +103,6 @@ function verdictInfo(result) {
       tag: "bg-ember text-ink",
     };
   }
-  if (result?.verdict === "correct") return VERDICT_META.correct;
-  if (result?.verdict === "wrong") return VERDICT_META.wrong;
-  if (result?.verdict === "redo") return VERDICT_META.redo;
   return VERDICT_META.none;
 }
 

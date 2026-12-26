@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from sqlalchemy import Float, ForeignKey, Index, Integer, String, Text, text as sa_text
+from sqlalchemy import Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint, text as sa_text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.services.database import Base
@@ -215,9 +215,74 @@ class QueryRunResultRow(Base):
     master_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     sort_status: Mapped[str | None] = mapped_column(String(16), nullable=True)
     sort_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    auto_master_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    auto_sort_status: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    user_master_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    verdict: Mapped[str | None] = mapped_column(String(16), nullable=True)
     reason: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     run: Mapped[QueryRunRow] = relationship(back_populates="results", passive_deletes=True)
+
+
+class QueryRedoCounterRow(Base):
+    __tablename__ = "query_redo_counters"
+
+    session_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("query_sessions.id", ondelete="CASCADE"), primary_key=True
+    )
+    next_code: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+
+
+class QueryRedoPromptRow(Base):
+    __tablename__ = "query_redo_prompts"
+    __table_args__ = (
+        UniqueConstraint("session_id", "code", name="uq_query_redo_prompts_session_code"),
+        Index("idx_query_redo_prompts_session_seq", "session_id", "seq"),
+    )
+
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    session_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("query_sessions.id", ondelete="CASCADE"), nullable=False
+    )
+    code: Mapped[str] = mapped_column(String(16), nullable=False)
+    mode: Mapped[str] = mapped_column(String(16), nullable=False)
+    file_ids_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    master_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    next_take: Mapped[int] = mapped_column(Integer, nullable=False, default=2)
+    created_at: Mapped[str] = mapped_column(String(40), nullable=False)
+    updated_at: Mapped[str] = mapped_column(String(40), nullable=False)
+
+    takes: Mapped[list[QueryRedoTakeRow]] = relationship(
+        back_populates="prompt",
+        passive_deletes=True,
+        order_by="QueryRedoTakeRow.seq",
+        cascade="all, delete-orphan",
+    )
+
+
+class QueryRedoTakeRow(Base):
+    __tablename__ = "query_redo_takes"
+    __table_args__ = (
+        UniqueConstraint("prompt_id", "take", name="uq_query_redo_takes_prompt_take"),
+        Index("idx_query_redo_takes_prompt_seq", "prompt_id", "seq"),
+    )
+
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    prompt_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("query_redo_prompts.id", ondelete="CASCADE"), nullable=False
+    )
+    session_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    take: Mapped[int] = mapped_column(Integer, nullable=False)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    storage_key: Mapped[str] = mapped_column(String(192), unique=True, nullable=False)
+    mime_type: Mapped[str] = mapped_column(String(128), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[str] = mapped_column(String(40), nullable=False)
+
+    prompt: Mapped[QueryRedoPromptRow] = relationship(back_populates="takes", passive_deletes=True)
 
 
 class BatchRow(Base):

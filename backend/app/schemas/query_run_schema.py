@@ -8,6 +8,12 @@ class QueryRunCreate(BaseModel):
     note: str | None = Field(default=None, max_length=2000)
 
 
+class QueryRunResultUpdate(BaseModel):
+    verdict: Literal["correct", "wrong", "redo"] | None = None
+    reason: str | None = Field(default=None, max_length=1000)
+    master_id: str | None = Field(default=None, max_length=64)
+
+
 class QueryRunDetection(BaseModel):
     label: str
     score: float
