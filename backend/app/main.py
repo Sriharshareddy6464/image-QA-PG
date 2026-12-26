@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.config import ALLOWED_ORIGINS, DATABASE_URL
-from app.routes import batches, projects, qa, sessions
+from app.routes import batches, projects, qa, query_sessions, sessions
 from app.services import ai, cache, database, vision
 from app.services.cv import engine as cv_engine
 from app.services.queue import queue
@@ -35,6 +35,7 @@ app.include_router(qa.router)
 app.include_router(sessions.router)
 app.include_router(projects.router)
 app.include_router(batches.router)
+app.include_router(query_sessions.router)
 
 
 @app.exception_handler(RequestValidationError)

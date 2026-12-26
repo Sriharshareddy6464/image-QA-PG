@@ -27,6 +27,7 @@ DATA_DIR = BACKEND_DIR / ".data"
 SESSION_DIR = DATA_DIR / "sessions"
 PROJECT_DIR = DATA_DIR / "projects"
 BATCH_DIR = DATA_DIR / "batches"
+QUERY_SESSION_DIR = Path(os.getenv("QUERY_SESSION_DIR", str(DATA_DIR / "query-sessions")))
 
 _EXPLICIT_DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 DATABASE_URL = _EXPLICIT_DATABASE_URL or (

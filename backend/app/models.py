@@ -125,6 +125,45 @@ class ProjectMessageRow(Base):
     project: Mapped[ProjectRow] = relationship(back_populates="messages", passive_deletes=True)
 
 
+class QuerySessionRow(Base):
+    __tablename__ = "query_sessions"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    created_at: Mapped[str] = mapped_column(String(40), nullable=False)
+    updated_at: Mapped[str] = mapped_column(String(40), nullable=False)
+
+    files: Mapped[list[QuerySessionFileRow]] = relationship(
+        back_populates="query_session",
+        passive_deletes=True,
+        order_by="QuerySessionFileRow.seq",
+        cascade="all, delete-orphan",
+    )
+
+
+class QuerySessionFileRow(Base):
+    __tablename__ = "query_session_files"
+    __table_args__ = (
+        Index("idx_query_session_files_session_kind", "query_session_id", "kind", "seq"),
+    )
+
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    query_session_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("query_sessions.id", ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    storage_key: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)
+    mime_type: Mapped[str] = mapped_column(String(128), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[str] = mapped_column(String(40), nullable=False)
+
+    query_session: Mapped[QuerySessionRow] = relationship(
+        back_populates="files", passive_deletes=True
+    )
+
+
 class BatchRow(Base):
     __tablename__ = "batches"
 
