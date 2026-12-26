@@ -1,0 +1,496 @@
+import http from "node:http";
+import { randomUUID } from "node:crypto";
+import { extname } from "node:path";
+
+const args = process.argv.slice(2);
+function getArg(flag, fallback) {
+  const idx = args.indexOf(flag);
+  if (idx === -1 || idx + 1 >= args.length) return fallback;
+  return args[idx + 1];
+}
+
+const PORT = Number(getArg("--port", process.env.PORT ?? "8000"));
+const HOST = getArg("--host", "127.0.0.1");
+const DELAY_MS = Number(getArg("--delay-ms", "0"));
+const STUB_LEGACY = args.includes("--stub-legacy");
+const SEED_SAMPLE = args.includes("--seed");
+
+const IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".webp"]);
+const IMAGE_MIMES = new Set(["image/png", "image/jpeg", "image/jpg", "image/webp"]);
+const SHEET_EXTS = new Set([".xlsx", ".csv", ".pdf", ".docx", ".md", ".txt"]);
+
+const EXT_TO_MIME = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ".csv": "text/csv; charset=utf-8",
+  ".pdf": "application/pdf",
+  ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ".md": "text/markdown; charset=utf-8",
+  ".txt": "text/plain; charset=utf-8",
+};
+
+const sessions = new Map();
+const fileBlobs = new Map(); // fileId -> { bytes: Buffer, mimeType: string, name: string }
+
+// Optional test-control hooks for deterministic failure / rejection testing.
+let failNextUploads = 0;
+let failUploadStatus = 500;
+let failUploadDetail = "Simulated upload failure.";
+let failNextListPaths = new Set();
+let failListPaths = new Set();
+let uploadRequestCounter = 0;
+let rejectFileNames = new Set();
+
+function nowIso() {
+  return new Date().toISOString();
+}
+
+function makeFileUrl(sessionId, fileId) {
+  return `/api/query-sessions/${encodeURIComponent(sessionId)}/files/${encodeURIComponent(fileId)}`;
+}
+
+function serializeFile(file) {
+  return file ? { ...file } : null;
+}
+
+function serializeSession(session) {
+  return {
+    id: session.id,
+    title: session.title,
+    created_at: session.created_at,
+    updated_at: session.updated_at,
+    master_shots: session.master_shots.map(serializeFile),
+    shot_sheet: serializeFile(session.shot_sheet),
+    shots: session.shots.map(serializeFile),
+  };
+}
+
+function serializeSummary(session) {
+  return {
+    id: session.id,
+    title: session.title,
+    created_at: session.created_at,
+    updated_at: session.updated_at,
+    master_count: session.master_shots.length,
+    shot_count: session.shots.length,
+  };
+}
+
+function wait(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function sendJson(res, status, body) {
+  const payload = Buffer.from(JSON.stringify(body), "utf8");
+  res.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Content-Length": payload.length,
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
+  });
+  res.end(payload);
+}
+
+function sendNoContent(res) {
+  res.writeHead(204, {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
+  });
+  res.end();
+}
+
+function sendError(res, status, detail) {
+  sendJson(res, status, { detail });
+}
+
+async function readBody(req) {
+  const chunks = [];
+  for await (const chunk of req) {
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+async function readJsonBody(req) {
+  const raw = await readBody(req);
+  if (raw.length === 0) return {};
+  return JSON.parse(raw.toString("utf8"));
+}
+
+async function readFormData(req) {
+  const raw = await readBody(req);
+  const contentType = req.headers["content-type"] || "";
+  const response = new Response(raw, { headers: { "Content-Type": contentType } });
+  return response.formData();
+}
+
+function validateImage(file) {
+  const ext = extname(file.name || "").toLowerCase();
+  const mime = (file.type || "").toLowerCase();
+  if (rejectFileNames.has(file.name)) {
+    return { valid: false, reason: "Rejected by server policy." };
+  }
+  if (!IMAGE_EXTS.has(ext) && !IMAGE_MIMES.has(mime)) {
+    return { valid: false, reason: "Unsupported file type. Use PNG, JPG, or WebP images." };
+  }
+  if (ext && !IMAGE_EXTS.has(ext)) {
+    return { valid: false, reason: "Unsupported file type. Use PNG, JPG, or WebP images." };
+  }
+  return { valid: true };
+}
+
+function validateSheet(file) {
+  const ext = extname(file.name || "").toLowerCase();
+  if (!SHEET_EXTS.has(ext)) {
+    return { valid: false, reason: "Unsupported file type. Use xlsx, csv, pdf, docx, md, or txt." };
+  }
+  return { valid: true };
+}
+
+function inferMime(file) {
+  if (file.type && file.type !== "application/octet-stream") return file.type;
+  const ext = extname(file.name || "").toLowerCase();
+  return EXT_TO_MIME[ext] || "application/octet-stream";
+}
+
+function makeSeedSessions() {
+  const now = Date.now();
+  const list = [
+    {
+      id: "q-seed-1",
+      title: "Rooftop chase continuity",
+      created_at: new Date(now - 180 * 60_000).toISOString(),
+      updated_at: new Date(now - 25 * 60_000).toISOString(),
+      master_shots: [],
+      shot_sheet: null,
+      shots: [],
+    },
+    {
+      id: "q-seed-2",
+      title: "Lobby dialogue reverse",
+      created_at: new Date(now - 600 * 60_000).toISOString(),
+      updated_at: new Date(now - 120 * 60_000).toISOString(),
+      master_shots: [],
+      shot_sheet: null,
+      shots: [],
+    },
+  ];
+  for (const s of list) sessions.set(s.id, s);
+}
+
+if (SEED_SAMPLE) makeSeedSessions();
+
+const server = http.createServer(async (req, res) => {
+  try {
+    if (req.method === "OPTIONS") {
+      sendNoContent(res);
+      return;
+    }
+
+    const parsedUrl = new URL(req.url || "/", `http://${HOST}:${PORT}`);
+    const pathname = parsedUrl.pathname.length > 1
+      ? parsedUrl.pathname.replace(/\/+$/, "")
+      : parsedUrl.pathname;
+
+    if (DELAY_MS > 0 && pathname.startsWith("/api/")) {
+      await wait(DELAY_MS);
+    }
+
+    // Test-control endpoints (used only by automated mock test runs)
+    if (pathname === "/__mock/reset" && req.method === "POST") {
+      sessions.clear();
+      fileBlobs.clear();
+      failNextUploads = 0;
+      failUploadStatus = 500;
+      failUploadDetail = "Simulated upload failure.";
+      failNextListPaths = new Set();
+      failListPaths = new Set();
+      rejectFileNames = new Set();
+      uploadRequestCounter = 0;
+      sendJson(res, 200, { ok: true });
+      return;
+    }
+
+    if (pathname === "/__mock/config" && req.method === "POST") {
+      const cfg = await readJsonBody(req);
+      if (typeof cfg.failNextUploads === "number") failNextUploads = cfg.failNextUploads;
+      if (typeof cfg.failUploadStatus === "number") failUploadStatus = cfg.failUploadStatus;
+      if (typeof cfg.failUploadDetail === "string") failUploadDetail = cfg.failUploadDetail;
+      if (Array.isArray(cfg.rejectFileNames)) rejectFileNames = new Set(cfg.rejectFileNames);
+      if (Array.isArray(cfg.failNextListPaths)) failNextListPaths = new Set(cfg.failNextListPaths);
+      if (Array.isArray(cfg.failListPaths)) failListPaths = new Set(cfg.failListPaths);
+      sendJson(res, 200, {
+        failNextUploads,
+        failUploadStatus,
+        failUploadDetail,
+        rejectFileNames: Array.from(rejectFileNames),
+        failNextListPaths: Array.from(failNextListPaths),
+        failListPaths: Array.from(failListPaths),
+      });
+      return;
+    }
+
+    if (pathname === "/__mock/stats" && req.method === "GET") {
+      sendJson(res, 200, {
+        sessionCount: sessions.size,
+        uploadRequestCounter,
+      });
+      return;
+    }
+
+    // Optional legacy stubs for testing mixed dashboard responses
+    if (pathname === "/api/sessions" || pathname === "/api/batches" || pathname === "/api/projects") {
+      if (failListPaths.has(pathname)) {
+        sendError(res, 503, `${pathname} temporarily unavailable.`);
+        return;
+      }
+      if (failNextListPaths.has(pathname)) {
+        failNextListPaths.delete(pathname);
+        sendError(res, 503, `${pathname} temporarily unavailable.`);
+        return;
+      }
+      if (STUB_LEGACY && req.method === "GET") {
+        sendJson(res, 200, { items: [], total: 0 });
+        return;
+      }
+      sendError(res, 404, "Not found.");
+      return;
+    }
+
+    // GET /api/query-sessions
+    if (pathname === "/api/query-sessions" && req.method === "GET") {
+      if (failNextListPaths.has(pathname)) {
+        failNextListPaths.delete(pathname);
+        sendError(res, 503, "Query sessions temporarily unavailable.");
+        return;
+      }
+      const limit = Math.max(0, Number(parsedUrl.searchParams.get("limit") ?? "50"));
+      const offset = Math.max(0, Number(parsedUrl.searchParams.get("offset") ?? "0"));
+      const sorted = Array.from(sessions.values()).sort(
+        (a, b) => new Date(b.updated_at) - new Date(a.updated_at),
+      );
+      const sliced = sorted.slice(offset, offset + limit).map(serializeSummary);
+      sendJson(res, 200, { items: sliced, total: sorted.length });
+      return;
+    }
+
+    // POST /api/query-sessions
+    if (pathname === "/api/query-sessions" && req.method === "POST") {
+      const body = await readJsonBody(req).catch(() => ({}));
+      const rawTitle = typeof body?.title === "string" ? body.title.trim() : "";
+      const ts = nowIso();
+      const session = {
+        id: `q-${randomUUID().slice(0, 8)}`,
+        title: rawTitle || "Untitled query session",
+        created_at: ts,
+        updated_at: ts,
+        master_shots: [],
+        shot_sheet: null,
+        shots: [],
+      };
+      sessions.set(session.id, session);
+      sendJson(res, 201, serializeSession(session));
+      return;
+    }
+
+    // Match /api/query-sessions/:id/...
+    const match = pathname.match(/^\/api\/query-sessions\/([^/]+)(?:\/(.*))?$/);
+    if (!match) {
+      sendError(res, 404, "Not found.");
+      return;
+    }
+
+    const sessionId = decodeURIComponent(match[1]);
+    const rest = match[2] || "";
+    const session = sessions.get(sessionId);
+
+    if (!session) {
+      sendError(res, 404, "Query session not found.");
+      return;
+    }
+
+    // GET /api/query-sessions/:id
+    if (rest === "" && req.method === "GET") {
+      sendJson(res, 200, serializeSession(session));
+      return;
+    }
+
+    // PATCH /api/query-sessions/:id
+    if (rest === "" && req.method === "PATCH") {
+      const body = await readJsonBody(req).catch(() => null);
+      const title = typeof body?.title === "string" ? body.title.trim() : "";
+      if (!title) {
+        sendError(res, 422, "Title cannot be empty.");
+        return;
+      }
+      session.title = title;
+      session.updated_at = nowIso();
+      sendJson(res, 200, serializeSession(session));
+      return;
+    }
+
+    // DELETE /api/query-sessions/:id
+    if (rest === "" && req.method === "DELETE") {
+      for (const f of session.master_shots) fileBlobs.delete(f.id);
+      for (const f of session.shots) fileBlobs.delete(f.id);
+      if (session.shot_sheet) fileBlobs.delete(session.shot_sheet.id);
+      sessions.delete(sessionId);
+      sendNoContent(res);
+      return;
+    }
+
+    // POST /api/query-sessions/:id/master-shots or /shots
+    if ((rest === "master-shots" || rest === "shots") && req.method === "POST") {
+      uploadRequestCounter += 1;
+      if (failNextUploads > 0) {
+        failNextUploads -= 1;
+        sendError(res, failUploadStatus, failUploadDetail);
+        return;
+      }
+
+      const form = await readFormData(req);
+      const files = form.getAll("files").filter((entry) => entry && typeof entry.arrayBuffer === "function");
+      const kind = rest === "master-shots" ? "master" : "shot";
+      const target = rest === "master-shots" ? session.master_shots : session.shots;
+
+      const added = [];
+      const rejected = [];
+
+      for (const file of files) {
+        const check = validateImage(file);
+        if (!check.valid) {
+          rejected.push({ name: file.name || "file", reason: check.reason });
+          continue;
+        }
+        const bytes = Buffer.from(await file.arrayBuffer());
+        const fileId = `${kind}-${randomUUID().slice(0, 8)}`;
+        const mimeType = inferMime(file);
+        const record = {
+          id: fileId,
+          name: file.name,
+          kind,
+          size_bytes: bytes.length,
+          mime_type: mimeType,
+          created_at: nowIso(),
+          url: makeFileUrl(sessionId, fileId),
+        };
+        fileBlobs.set(fileId, { bytes, mimeType, name: file.name });
+        target.push(record);
+        added.push(serializeFile(record));
+      }
+
+      if (added.length > 0) {
+        session.updated_at = nowIso();
+      }
+
+      sendJson(res, 200, {
+        session: serializeSession(session),
+        added,
+        rejected,
+      });
+      return;
+    }
+
+    // PUT /api/query-sessions/:id/shot-sheet
+    if (rest === "shot-sheet" && req.method === "PUT") {
+      const form = await readFormData(req);
+      const file = form.get("file");
+      if (!file || typeof file.arrayBuffer !== "function") {
+        sendError(res, 422, "A shot division sheet file is required.");
+        return;
+      }
+      const check = validateSheet(file);
+      if (!check.valid) {
+        sendError(res, 422, check.reason);
+        return;
+      }
+
+      if (session.shot_sheet) {
+        fileBlobs.delete(session.shot_sheet.id);
+      }
+
+      const bytes = Buffer.from(await file.arrayBuffer());
+      const fileId = `sheet-${randomUUID().slice(0, 8)}`;
+      const mimeType = inferMime(file);
+      const record = {
+        id: fileId,
+        name: file.name,
+        kind: "sheet",
+        size_bytes: bytes.length,
+        mime_type: mimeType,
+        created_at: nowIso(),
+        url: makeFileUrl(sessionId, fileId),
+      };
+      fileBlobs.set(fileId, { bytes, mimeType, name: file.name });
+      session.shot_sheet = record;
+      session.updated_at = nowIso();
+
+      sendJson(res, 200, serializeSession(session));
+      return;
+    }
+
+    // /api/query-sessions/:id/files/:fileId
+    const fileMatch = rest.match(/^files\/([^/]+)$/);
+    if (fileMatch) {
+      const fileId = decodeURIComponent(fileMatch[1]);
+
+      if (req.method === "GET") {
+        const blob = fileBlobs.get(fileId);
+        if (!blob) {
+          sendError(res, 404, "File not found.");
+          return;
+        }
+        res.writeHead(200, {
+          "Content-Type": blob.mimeType,
+          "Content-Length": blob.bytes.length,
+          "Access-Control-Allow-Origin": "*",
+        });
+        res.end(blob.bytes);
+        return;
+      }
+
+      if (req.method === "DELETE") {
+        let removed = false;
+        const mIdx = session.master_shots.findIndex((f) => f.id === fileId);
+        if (mIdx !== -1) {
+          session.master_shots.splice(mIdx, 1);
+          removed = true;
+        }
+        if (!removed) {
+          const sIdx = session.shots.findIndex((f) => f.id === fileId);
+          if (sIdx !== -1) {
+            session.shots.splice(sIdx, 1);
+            removed = true;
+          }
+        }
+        if (!removed && session.shot_sheet && session.shot_sheet.id === fileId) {
+          session.shot_sheet = null;
+          removed = true;
+        }
+
+        if (!removed) {
+          sendError(res, 404, "File not found.");
+          return;
+        }
+
+        fileBlobs.delete(fileId);
+        session.updated_at = nowIso();
+        sendJson(res, 200, serializeSession(session));
+        return;
+      }
+    }
+
+    sendError(res, 404, "Not found.");
+  } catch (err) {
+    sendError(res, 500, err?.message || "Internal mock server error.");
+  }
+});
+
+server.listen(PORT, HOST, () => {
+  console.log(`Mock query API listening at http://${HOST}:${PORT}`);
+});
