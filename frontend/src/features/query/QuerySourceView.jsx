@@ -122,7 +122,8 @@ export default function QuerySourceView({
                   Master shots
                 </h2>
                 <p className="mt-0.5 text-[12.5px] text-muted">
-                  One or more images (PNG, JPG, WebP). Drop files here or choose from disk.
+                  One or more images (PNG, JPG, WebP, up to 25 MB each). Drop files here or
+                  choose from disk.
                 </p>
               </div>
 

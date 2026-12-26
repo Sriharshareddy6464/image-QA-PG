@@ -1,4 +1,5 @@
 export const IMAGE_EXTENSIONS = [".png", ".jpg", ".jpeg", ".webp"];
+export const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
 
 export const IMAGE_MIME_TYPES = new Set([
   "image/png",
@@ -40,10 +41,13 @@ export function validateImageFile(file) {
   const hasValidExt = IMAGE_EXTENSIONS.includes(ext);
   const hasValidMime = IMAGE_MIME_TYPES.has(mime);
 
-  if (hasValidExt && (!mime || hasValidMime)) {
-    return { valid: true };
-  }
-  if (!ext && hasValidMime) {
+  if ((hasValidExt && (!mime || hasValidMime)) || (!ext && hasValidMime)) {
+    if (typeof file.size === "number" && file.size > MAX_IMAGE_BYTES) {
+      return {
+        valid: false,
+        reason: "File is too large. Maximum size is 25 MB per image.",
+      };
+    }
     return { valid: true };
   }
 

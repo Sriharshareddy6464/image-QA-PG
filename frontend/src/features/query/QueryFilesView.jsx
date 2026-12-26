@@ -200,8 +200,8 @@ export default function QueryFilesView({
           ) : (
             <div className="mt-4 flex flex-1 items-center justify-center rounded-lg border border-dashed border-line px-4 text-center">
               <p className="text-[13px] text-muted">
-                No files added yet. Drop PNG, JPG, or WebP images here or use the upload button
-                below.
+                No files added yet. Drop PNG, JPG, or WebP images (up to 25 MB each) here or use
+                the upload button below.
               </p>
             </div>
           )}

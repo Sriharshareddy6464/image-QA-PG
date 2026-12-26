@@ -1,22 +1,28 @@
 const API_BASE = import.meta.env.VITE_API_BASE ?? "";
 export const SESSION_STORAGE_KEY = "imgqa.session_id";
 
+const BACKEND_DOWN_MESSAGE = "Cannot reach the IMG QA backend. Try again.";
+const BACKEND_DOWN_STATUSES = new Set([500, 502, 503, 504]);
+
 async function request(path, options) {
   let response;
   try {
     response = await fetch(`${API_BASE}${path}`, options);
   } catch {
-    throw new Error(
-      "Cannot reach the IMG QA API. Make sure the backend is running on port 8000.",
-    );
+    throw new Error(BACKEND_DOWN_MESSAGE);
   }
   if (response.status === 204) return null;
 
   const data = await response.json().catch(() => null);
   if (!response.ok) {
     const detail = data?.detail;
+    const hasDetail = typeof detail === "string" && detail.trim().length > 0;
     const error = new Error(
-      typeof detail === "string" ? detail : `Request failed with status ${response.status}.`,
+      hasDetail
+        ? detail
+        : BACKEND_DOWN_STATUSES.has(response.status)
+          ? BACKEND_DOWN_MESSAGE
+          : `Request failed with status ${response.status}.`,
     );
     error.status = response.status;
     throw error;
