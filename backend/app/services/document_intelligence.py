@@ -11,8 +11,8 @@ import re
 from pathlib import Path
 
 SCENE_HEADING = re.compile(
-    r"^\s*(?:(?:SCENE\s+)?(\d{1,4})\s*)?"
-    r"(INT\.?\s*/\s*EXT\.?|I/E\.?|INT\.?|EXT\.)"
+    r"^\s*(?:(?:SCENE\s+)?(\d{1,4})\s*(?:[.):\-–—]\s*)?)?"
+    r"(INT\.?\s*/\s*EXT\.?|I/E\.?|INT\.?|EXT\.?)(?=[\s:\-–—]|(?<=\.))"
     r"(?:[-–—.:]\s*)?\s*(.+)$",
     re.I,
 )

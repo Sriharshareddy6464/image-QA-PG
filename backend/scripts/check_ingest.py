@@ -43,6 +43,8 @@ def check_headings(c: Checker) -> None:
     cases = [
         ("1. INT. MARKET - DAY", 1, "MARKET", "DAY"),
         ("SCENE 1 - INT. MARKET - DAY", 1, "MARKET", "DAY"),
+        ("EXT STREET - NIGHT", None, "STREET", "NIGHT"),
+        ("12) INT. HALL - DAY", 12, "HALL", "DAY"),
         ("INT/EXT. CAR - NIGHT", None, "CAR", "NIGHT"),
         ("INT. MARKET - DAY", None, "MARKET", "DAY"),
     ]
@@ -874,6 +876,7 @@ def check_ing2_raw_references(c: Checker) -> None:
         first.get("raw")
         == {
             "scene": "SC99",
+            "time": None,
             "characters": ["Mira", "Maya"],
             "environment": "Unknown place",
             "master_shot_ref": "M99",
@@ -885,6 +888,7 @@ def check_ing2_raw_references(c: Checker) -> None:
         and second.get("raw")
         == {
             "scene": "SC01",
+            "time": None,
             "characters": ["Maya"],
             "environment": None,
             "master_shot_ref": None,
