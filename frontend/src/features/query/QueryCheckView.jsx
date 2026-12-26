@@ -164,11 +164,14 @@ function ShotCard({
   masterInfo,
   masterShots,
   canEdit,
+  ticked,
+  onToggleTick,
   saveError,
   onUpdateResult,
 }) {
   const reasonInputId = useId();
   const masterSelectId = useId();
+  const tickId = useId();
 
   const info = verdictInfo(result);
   const detections = Array.isArray(result?.detections) ? result.detections : [];
@@ -259,9 +262,22 @@ function ShotCard({
       <div className="flex flex-col gap-3 border-t border-line/70 px-5 py-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-3">
-            <span className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-muted">
-              Shot {index + 1}
-            </span>
+            <label
+              htmlFor={tickId}
+              className="inline-flex shrink-0 cursor-pointer items-center gap-2"
+            >
+              <input
+                id={tickId}
+                type="checkbox"
+                checked={ticked}
+                onChange={() => onToggleTick(shot.id)}
+                aria-label={`Select Shot ${index + 1} for redo`}
+                className="h-4 w-4 cursor-pointer rounded border-line bg-ink accent-[#E9A13B]"
+              />
+              <span className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-muted">
+                Shot {index + 1}
+              </span>
+            </label>
             <h3 className="truncate text-[14px] font-medium text-ivory">{shot.name}</h3>
           </div>
 
@@ -424,15 +440,24 @@ export default function QueryCheckView({
   runStatus,
   runError,
   resultErrors,
+  redoPromptCount,
+  creatingRedo,
+  createRedoError,
   startingRun,
   startRunError,
   onRetryLoad,
   onRename,
   onBackToFiles,
+  onOpenRedo,
   onCheckAgain,
   onUpdateResult,
+  onCreateRedoPrompts,
 }) {
+  const instructionInputId = useId();
   const [filter, setFilter] = useState("all");
+  const [tickedIds, setTickedIds] = useState(() => new Set());
+  const [redoMode, setRedoMode] = useState("individual");
+  const [instruction, setInstruction] = useState("");
 
   const masterById = new Map(session.masterShots.map((m) => [m.id, m]));
   const resultByFileId = new Map(
@@ -465,6 +490,61 @@ export default function QueryCheckView({
   const isRunActive = run?.status === "queued" || run?.status === "running";
   const canEdit = run?.status === "done" || run?.status === "failed";
 
+  // Keep ticked IDs limited to shots that still exist in session
+  const validTickedIds = orderedRows
+    .map((row) => row.shot.id)
+    .filter((id) => tickedIds.has(id));
+
+  // Batch is only possible for 2+ ticked shots with the same non-null master_id
+  let batchDisabledReason = "";
+  if (validTickedIds.length < 2) {
+    batchDisabledReason = "Batch needs 2 or more shots with the same master.";
+  } else {
+    const masterIds = validTickedIds.map((id) => resultByFileId.get(id)?.master_id ?? null);
+    if (masterIds.some((mid) => mid === null)) {
+      batchDisabledReason = "Batch needs every ticked shot assigned to a master.";
+    } else if (new Set(masterIds).size > 1) {
+      batchDisabledReason = "Batch needs all ticked shots to have the same master.";
+    }
+  }
+  const batchEligible = batchDisabledReason === "";
+  const effectiveMode = redoMode === "batch" && batchEligible ? "batch" : "individual";
+  const canSendRedo = validTickedIds.length > 0 && !creatingRedo && (effectiveMode !== "batch" || batchEligible);
+
+  function toggleTick(shotId) {
+    setTickedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(shotId)) next.delete(shotId);
+      else next.add(shotId);
+      return next;
+    });
+  }
+
+  function tickAllRedo() {
+    const next = new Set();
+    for (const row of orderedRows) {
+      if (row.result?.verdict === "redo" || row.result?.verdict === "wrong") {
+        next.add(row.shot.id);
+      }
+    }
+    setTickedIds(next);
+  }
+
+  async function handleRedoSubmit(event) {
+    event.preventDefault();
+    if (!canSendRedo) return;
+    const ok = await onCreateRedoPrompts({
+      mode: effectiveMode,
+      fileIds: validTickedIds,
+      instruction,
+    });
+    if (ok) {
+      setTickedIds(new Set());
+      setInstruction("");
+      setRedoMode("individual");
+    }
+  }
+
   function scrollToShot(shotId) {
     setFilter("all");
     requestAnimationFrame(() => {
@@ -480,6 +560,14 @@ export default function QueryCheckView({
         <SessionTitleEditor title={session.title} onRename={onRename} />
 
         <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={onOpenRedo}
+            className="rounded-lg border border-line bg-panel px-3.5 py-2 font-mono text-[10px] uppercase tracking-[0.16em] text-ivory transition hover:border-amber/60 hover:text-amber"
+          >
+            Redo prompts ({redoPromptCount})
+          </button>
+
           <button
             type="button"
             disabled={isRunActive || startingRun || session.shots.length === 0}
@@ -685,6 +773,8 @@ export default function QueryCheckView({
                       masterInfo={masterInfo}
                       masterShots={session.masterShots}
                       canEdit={canEdit}
+                      ticked={tickedIds.has(shot.id)}
+                      onToggleTick={toggleTick}
                       saveError={resultErrors[shot.id] || ""}
                       onUpdateResult={onUpdateResult}
                     />
@@ -768,6 +858,107 @@ export default function QueryCheckView({
             </>
           )}
         </div>
+      </div>
+
+      {/* Bottom: Redo prompt composer */}
+      <div className="shrink-0 border-t border-line/60 bg-ink/90 px-8 py-3.5">
+        <form onSubmit={handleRedoSubmit} className="mx-auto flex max-w-5xl flex-col gap-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted">
+                {validTickedIds.length} ticked
+              </span>
+              <button
+                type="button"
+                onClick={tickAllRedo}
+                className="rounded-lg border border-line bg-raised px-2.5 py-1 font-mono text-[9.5px] uppercase tracking-[0.14em] text-ivory transition hover:border-amber/60 hover:text-amber"
+              >
+                Tick all redo
+              </button>
+              {validTickedIds.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setTickedIds(new Set())}
+                  className="rounded-lg border border-line px-2.5 py-1 font-mono text-[9.5px] uppercase tracking-[0.14em] text-muted transition hover:text-ivory"
+                >
+                  Clear
+                </button>
+              ) : null}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div
+                className="inline-flex rounded-lg border border-line bg-panel p-0.5"
+                role="radiogroup"
+                aria-label="Redo prompt mode"
+              >
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={effectiveMode === "individual"}
+                  onClick={() => setRedoMode("individual")}
+                  className={[
+                    "rounded-md px-3 py-1 font-mono text-[9.5px] uppercase tracking-[0.14em] transition",
+                    effectiveMode === "individual"
+                      ? "bg-amber text-ink"
+                      : "text-muted hover:text-ivory",
+                  ].join(" ")}
+                >
+                  Individual
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={effectiveMode === "batch"}
+                  disabled={!batchEligible}
+                  onClick={() => {
+                    if (batchEligible) setRedoMode("batch");
+                  }}
+                  title={batchDisabledReason || undefined}
+                  className={[
+                    "rounded-md px-3 py-1 font-mono text-[9.5px] uppercase tracking-[0.14em] transition",
+                    effectiveMode === "batch"
+                      ? "bg-amber text-ink"
+                      : "text-muted hover:text-ivory",
+                    !batchEligible ? "cursor-not-allowed opacity-40" : "",
+                  ].join(" ")}
+                >
+                  Batch
+                </button>
+              </div>
+              {!batchEligible ? (
+                <span className="text-[11.5px] text-muted">{batchDisabledReason}</span>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <label htmlFor={instructionInputId} className="sr-only">
+              Instruction for redo prompts
+            </label>
+            <input
+              id={instructionInputId}
+              type="text"
+              value={instruction}
+              onChange={(event) => setInstruction(event.target.value)}
+              placeholder="Type here"
+              className="min-w-0 flex-1 rounded-xl border border-line bg-panel px-4 py-2.5 text-[14px] text-ivory placeholder:text-muted/70 focus:border-amber/60 focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={!canSendRedo}
+              className="shrink-0 rounded-xl bg-amber px-5 py-2.5 font-mono text-[10px] uppercase tracking-[0.16em] text-ink transition hover:bg-amber-soft disabled:cursor-not-allowed disabled:bg-raised disabled:text-muted disabled:ring-1 disabled:ring-line"
+            >
+              {creatingRedo ? "Creating..." : "Send"}
+            </button>
+          </div>
+
+          {createRedoError ? (
+            <p role="alert" className="text-[12px] text-ember">
+              {createRedoError}
+            </p>
+          ) : null}
+        </form>
       </div>
     </div>
   );

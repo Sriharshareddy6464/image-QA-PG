@@ -6,26 +6,33 @@ import {
 } from "../features/query/fileValidation";
 import QueryCheckView from "../features/query/QueryCheckView";
 import QueryFilesView from "../features/query/QueryFilesView";
+import QueryRedoView from "../features/query/QueryRedoView";
 import QuerySourceView from "../features/query/QuerySourceView";
 import WorkspaceShell from "../features/query/WorkspaceShell";
 import {
   navigate,
   queryCheckRoute,
   queryFilesRoute,
+  queryRedoRoute,
   querySourceRoute,
   replaceRoute,
   ROUTES,
 } from "../router";
 import {
   addMasterShots,
+  addRedoPromptTakes,
   addShots,
+  createRedoPrompts,
   createSession,
+  deleteRedoPrompt,
   getLatestRun,
   getSession,
+  listRedoPrompts,
   removeFile,
   renameSession,
   setShotSheet,
   startRun,
+  updateRedoPrompt,
   updateRunResult,
 } from "../services/queryStore";
 
@@ -59,7 +66,10 @@ export default function Workspace({ mode, sessionId = null }) {
     mode === "queryDraft" ? makeDraftSession() : null,
   );
   const [loadStatus, setLoadStatus] = useState(() =>
-    mode === "querySource" || mode === "queryFiles" || mode === "queryCheck"
+    mode === "querySource" ||
+    mode === "queryFiles" ||
+    mode === "queryCheck" ||
+    mode === "queryRedo"
       ? "loading"
       : "ready",
   );
@@ -80,6 +90,13 @@ export default function Workspace({ mode, sessionId = null }) {
   const [runError, setRunError] = useState("");
   const [resultErrors, setResultErrors] = useState({});
 
+  const [redoPrompts, setRedoPrompts] = useState([]);
+  const [redoStatus, setRedoStatus] = useState("idle"); // idle | loading | ready | error
+  const [redoError, setRedoError] = useState("");
+  const [creatingRedo, setCreatingRedo] = useState(false);
+  const [createRedoError, setCreateRedoError] = useState("");
+  const [takeUploads, setTakeUploads] = useState({});
+
   const activeSessionIdRef = useRef(sessionId);
   const creatingPromiseRef = useRef(null);
   const mutationQueueRef = useRef(Promise.resolve());
@@ -88,6 +105,7 @@ export default function Workspace({ mode, sessionId = null }) {
   const pendingResultSeqRef = useRef(new Map());
   const masterInFlightCountRef = useRef(0);
   const shotInFlightCountRef = useRef(0);
+  const takeInFlightCountsRef = useRef({});
   const seededRunRef = useRef(null);
 
   useEffect(() => {
@@ -137,7 +155,12 @@ export default function Workspace({ mode, sessionId = null }) {
       return;
     }
 
-    if (mode !== "querySource" && mode !== "queryFiles" && mode !== "queryCheck") {
+    if (
+      mode !== "querySource" &&
+      mode !== "queryFiles" &&
+      mode !== "queryCheck" &&
+      mode !== "queryRedo"
+    ) {
       setLoadStatus("ready");
       setLoadError("");
       setLoadNotFound(false);
@@ -219,6 +242,34 @@ export default function Workspace({ mode, sessionId = null }) {
       window.clearInterval(timer);
     };
   }, [mode, sessionId, run?.status, fetchLatestRun]);
+
+  const fetchRedoPrompts = useCallback(async (id, { silent = false } = {}) => {
+    if (!silent) {
+      setRedoStatus("loading");
+      setRedoError("");
+    }
+    try {
+      const data = await listRedoPrompts(id);
+      if (activeSessionIdRef.current !== id) return;
+      setRedoPrompts(data.items);
+      setRedoStatus("ready");
+      setRedoError("");
+    } catch (err) {
+      if (activeSessionIdRef.current !== id) return;
+      setRedoError(err?.message || "Could not load redo prompts.");
+      if (!silent) {
+        setRedoStatus("error");
+      }
+    }
+  }, []);
+
+  // Load redo prompts on Screen 5 (for count badge) and Screen 7 (full list).
+  useEffect(() => {
+    if ((mode !== "queryCheck" && mode !== "queryRedo") || !sessionId) {
+      return;
+    }
+    fetchRedoPrompts(sessionId, { silent: mode === "queryCheck" });
+  }, [mode, sessionId, fetchRedoPrompts]);
 
   function enqueueMutation(task) {
     const next = mutationQueueRef.current.then(task, task);
@@ -582,11 +633,148 @@ export default function Workspace({ mode, sessionId = null }) {
     }
   }
 
+  async function handleCreateRedoPrompts({ mode: redoMode, fileIds, instruction }) {
+    const targetId = sessionRef.current?.id || activeSessionIdRef.current;
+    if (!targetId || creatingRedo) return false;
+    setCreatingRedo(true);
+    setCreateRedoError("");
+    try {
+      const { items } = await createRedoPrompts(targetId, {
+        mode: redoMode,
+        fileIds,
+        instruction,
+      });
+      setRedoPrompts((prev) => [...prev, ...items]);
+      setRedoStatus("ready");
+      navigate(queryRedoRoute(targetId));
+      return true;
+    } catch (err) {
+      setCreateRedoError(err?.message || "Could not create redo prompts.");
+      return false;
+    } finally {
+      setCreatingRedo(false);
+    }
+  }
+
+  async function handleSavePromptText(promptId, text) {
+    const targetId = sessionRef.current?.id || activeSessionIdRef.current;
+    if (!targetId) return;
+    const updated = await updateRedoPrompt(targetId, promptId, text);
+    if (activeSessionIdRef.current === targetId && updated) {
+      setRedoPrompts((prev) =>
+        prev.map((p) => (p.id === promptId ? updated : p)),
+      );
+    }
+  }
+
+  async function handleDeletePrompt(promptId) {
+    const targetId = sessionRef.current?.id || activeSessionIdRef.current;
+    if (!targetId) return;
+    await deleteRedoPrompt(targetId, promptId);
+    if (activeSessionIdRef.current === targetId) {
+      setRedoPrompts((prev) => prev.filter((p) => p.id !== promptId));
+    }
+  }
+
+  function updatePromptUploadState(promptId, updater) {
+    setTakeUploads((prev) => {
+      const current = prev[promptId] || emptyUploadState();
+      return {
+        ...prev,
+        [promptId]: updater(current),
+      };
+    });
+  }
+
+  function runTakeUpload(promptId, fileList, { isRetry = false } = {}) {
+    const targetId = sessionRef.current?.id || activeSessionIdRef.current;
+    if (!targetId) return;
+    const rawFiles = Array.from(fileList || []);
+    if (rawFiles.length === 0) return;
+
+    const validFiles = [];
+    const localRejected = [];
+    for (const file of rawFiles) {
+      const check = validateImageFile(file);
+      if (!check.valid) {
+        localRejected.push({ name: file?.name || "file", reason: check.reason });
+      } else {
+        validFiles.push(file);
+      }
+    }
+
+    if (validFiles.length === 0) {
+      updatePromptUploadState(promptId, (prev) => ({
+        ...prev,
+        rejected: localRejected,
+      }));
+      return;
+    }
+
+    takeInFlightCountsRef.current[promptId] =
+      (takeInFlightCountsRef.current[promptId] ?? 0) + 1;
+
+    updatePromptUploadState(promptId, (prev) => ({
+      active: true,
+      done: prev.active ? prev.done : 0,
+      total: prev.active ? prev.total + validFiles.length : validFiles.length,
+      failedFiles: isRetry ? [] : prev.failedFiles,
+      error: isRetry ? "" : prev.error,
+      rejected: localRejected,
+    }));
+
+    enqueueMutation(async () => {
+      let lastProcessed = 0;
+      const result = await addRedoPromptTakes(targetId, promptId, validFiles, {
+        onGroupDone: ({ prompt, rejected, failed, processed, error }) => {
+          const delta = processed - lastProcessed;
+          lastProcessed = processed;
+
+          if (prompt && activeSessionIdRef.current === targetId) {
+            setRedoPrompts((prev) =>
+              prev.map((p) => (p.id === promptId ? prompt : p)),
+            );
+          }
+
+          updatePromptUploadState(promptId, (prev) => ({
+            ...prev,
+            done: prev.done + delta,
+            failedFiles: failed.length > 0 ? [...prev.failedFiles, ...failed] : prev.failedFiles,
+            error: error || prev.error,
+            rejected: rejected.length > 0 ? [...prev.rejected, ...rejected] : prev.rejected,
+          }));
+        },
+      });
+
+      if (result.prompt && activeSessionIdRef.current === targetId) {
+        setRedoPrompts((prev) =>
+          prev.map((p) => (p.id === promptId ? result.prompt : p)),
+        );
+      }
+    }).finally(() => {
+      const nextCount = Math.max(0, (takeInFlightCountsRef.current[promptId] ?? 1) - 1);
+      takeInFlightCountsRef.current[promptId] = nextCount;
+      if (nextCount === 0) {
+        updatePromptUploadState(promptId, (prev) => ({
+          ...prev,
+          active: false,
+        }));
+      }
+    });
+  }
+
+  function handleRetryTakes(promptId) {
+    const state = takeUploads[promptId];
+    if (!state || state.active || state.failedFiles.length === 0) return;
+    runTakeUpload(promptId, state.failedFiles, { isRetry: true });
+  }
+
   const activeItem =
     mode === "queryDraft" ||
     mode === "querySource" ||
     mode === "queryFiles" ||
-    mode === "queryCheck"
+    mode === "queryCheck" ||
+    mode === "queryRedo"
       ? "query"
       : mode === "batch"
         ? "batch"
@@ -600,7 +788,8 @@ export default function Workspace({ mode, sessionId = null }) {
         mode === "queryDraft" ||
         mode === "querySource" ||
         mode === "queryFiles" ||
-        mode === "queryCheck"
+        mode === "queryCheck" ||
+        mode === "queryRedo"
       ) {
         return;
       }
@@ -722,13 +911,36 @@ export default function Workspace({ mode, sessionId = null }) {
         runStatus={runStatus}
         runError={runError}
         resultErrors={resultErrors}
+        redoPromptCount={redoPrompts.length}
+        creatingRedo={creatingRedo}
+        createRedoError={createRedoError}
         startingRun={startingRun}
         startRunError={startRunError}
         onRetryLoad={() => fetchLatestRun(session.id)}
         onRename={handleRename}
         onBackToFiles={() => navigate(queryFilesRoute(session.id))}
+        onOpenRedo={() => navigate(queryRedoRoute(session.id))}
         onCheckAgain={() => handleStartCheck("")}
         onUpdateResult={handleUpdateResult}
+        onCreateRedoPrompts={handleCreateRedoPrompts}
+      />
+    );
+  } else if (mode === "queryRedo") {
+    content = (
+      <QueryRedoView
+        key={session.id}
+        session={session}
+        prompts={redoPrompts}
+        redoStatus={redoStatus}
+        redoError={redoError}
+        takeUploads={takeUploads}
+        onRetryLoad={() => fetchRedoPrompts(session.id)}
+        onRename={handleRename}
+        onBackToCheck={() => navigate(queryCheckRoute(session.id))}
+        onSavePromptText={handleSavePromptText}
+        onDeletePrompt={handleDeletePrompt}
+        onUploadTakes={(promptId, files) => runTakeUpload(promptId, files)}
+        onRetryTakes={handleRetryTakes}
       />
     );
   }

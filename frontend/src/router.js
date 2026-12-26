@@ -22,6 +22,10 @@ export function queryCheckRoute(sessionId) {
   return `${ROUTES.workspace}/query/${encodeURIComponent(sessionId)}/check`;
 }
 
+export function queryRedoRoute(sessionId) {
+  return `${ROUTES.workspace}/query/${encodeURIComponent(sessionId)}/redo`;
+}
+
 export function dashboardSessionRoute(sessionId) {
   return `${ROUTES.dashboard}/${encodeURIComponent(sessionId)}`;
 }
@@ -60,6 +64,11 @@ export function matchRoute(path) {
   if (clean === ROUTES.workspaceBatch) return { name: "workspaceBatch", params: {} };
   if (clean === ROUTES.workspaceProject) return { name: "workspaceProject", params: {} };
   if (clean === ROUTES.studio) return { name: "studio", params: {} };
+
+  const queryRedo = clean.match(/^\/workspace\/query\/([^/]+)\/redo$/);
+  if (queryRedo) {
+    return { name: "queryRedo", params: { sessionId: decodeURIComponent(queryRedo[1]) } };
+  }
 
   const queryCheck = clean.match(/^\/workspace\/query\/([^/]+)\/check$/);
   if (queryCheck) {
