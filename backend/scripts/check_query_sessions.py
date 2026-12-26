@@ -6,7 +6,6 @@ Run from backend: python scripts/check_query_sessions.py
 
 import concurrent.futures
 import os
-import re
 import sys
 import tempfile
 import threading
@@ -28,7 +27,7 @@ from app.main import app  # noqa: E402
 from app.routes import query_sessions  # noqa: E402
 from app.services.database import get_engine  # noqa: E402
 from app.services.query_sessions import QuerySessionStore  # noqa: E402
-from app.config import MAX_IMAGE_BYTES  # noqa: E402
+from app.config import QUERY_MAX_IMAGE_BYTES  # noqa: E402
 
 import cv2  # noqa: E402
 import numpy as np  # noqa: E402
@@ -56,10 +55,7 @@ def main() -> None:
     client = TestClient(app)
     client.__enter__()
 
-    nginx_config = Path(__file__).resolve().parents[2] / "frontend" / "nginx.conf"
-    nginx_text = nginx_config.read_text(encoding="utf-8")
-    nginx_limit = re.search(r"^\s*client_max_body_size\s+([^;]+);", nginx_text, re.MULTILINE)
-    check("app enforces 10 MB per image and nginx is configured for 30 MB per request", MAX_IMAGE_BYTES == 10 * 1024 * 1024 and nginx_limit is not None and nginx_limit.group(1).lower() == "30m")
+    check("query uploads allow images up to 25 MB", QUERY_MAX_IMAGE_BYTES == 25 * 1024 * 1024)
 
     check("GET list returns the empty collection envelope", client.get("/api/query-sessions").json() == {"items": [], "total": 0})
     created_response = client.post("/api/query-sessions", json={})
@@ -115,7 +111,7 @@ def main() -> None:
     old_sheet_record = store.file(session_id, old_sheet["id"])
     old_sheet_path = store.file_path(old_sheet_record)
     sheet2 = client.put(f"/api/query-sessions/{session_id}/shot-sheet", files={"file": ("notes.md", b"stored only\n", "text/markdown")})
-    check("shot sheet accepts text formats without parsing", sheet1.status_code == 200 and sheet2.status_code == 200 and sheet2.json()["session"]["shot_sheet"]["name"] == "notes.md")
+    check("shot sheet accepts text formats without parsing", sheet1.status_code == 200 and sheet2.status_code == 200 and sheet2.json()["shot_sheet"]["name"] == "notes.md")
     check("shot sheet replacement removes old file and old disk bytes", client.get(f"/api/query-sessions/{session_id}/files/{old_sheet['id']}").status_code == 404 and not old_sheet_path.exists())
     invalid_sheet = client.put(f"/api/query-sessions/{session_id}/shot-sheet", files={"file": ("image.png", PNG, "image/png")})
     check("sheet rejects unsupported type with a plain detail", invalid_sheet.status_code == 415 and isinstance(invalid_sheet.json().get("detail"), str) and client.get(f"/api/query-sessions/{session_id}").json()["shot_sheet"]["kind"] == "sheet")

@@ -11,7 +11,7 @@ import numpy as np
 from fastapi import UploadFile
 from sqlalchemy import delete, func, select
 
-from app.config import DATABASE_URL, MAX_DOCUMENT_BYTES, MAX_IMAGE_BYTES
+from app.config import DATABASE_URL, MAX_DOCUMENT_BYTES, QUERY_MAX_IMAGE_BYTES
 from app.models import QuerySessionFileRow, QuerySessionRow
 from app.services import database
 
@@ -75,13 +75,13 @@ async def validate_query_image(upload: UploadFile) -> tuple[bytes, str, str, str
     ext = Path(name).suffix.lower()
     if ext not in IMAGE_MIME_BY_EXTENSION:
         raise ValueError("Use a PNG, JPG, JPEG or WebP image.")
-    if upload.size is not None and upload.size > MAX_IMAGE_BYTES:
-        raise ValueError(f"Image exceeds the {MAX_IMAGE_BYTES // (1024 * 1024)} MB limit.")
+    if upload.size is not None and upload.size > QUERY_MAX_IMAGE_BYTES:
+        raise ValueError(f"Image exceeds the {QUERY_MAX_IMAGE_BYTES // (1024 * 1024)} MB limit.")
     data = await upload.read()
     if not data:
         raise ValueError("File is empty.")
-    if len(data) > MAX_IMAGE_BYTES:
-        raise ValueError(f"Image exceeds the {MAX_IMAGE_BYTES // (1024 * 1024)} MB limit.")
+    if len(data) > QUERY_MAX_IMAGE_BYTES:
+        raise ValueError(f"Image exceeds the {QUERY_MAX_IMAGE_BYTES // (1024 * 1024)} MB limit.")
     detected = _image_type(data)
     if detected is None:
         raise ValueError("File content is not a valid PNG, JPG or WebP image.")

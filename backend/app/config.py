@@ -8,6 +8,7 @@ load_dotenv(BACKEND_DIR / ".env")
 
 ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
+QUERY_MAX_IMAGE_BYTES = 25 * 1024 * 1024
 MIN_PROMPT_CHARS = 10
 MAX_PROMPT_CHARS = 8000
 ALLOWED_ORIGINS = (
