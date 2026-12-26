@@ -310,3 +310,158 @@ export async function startRun(sessionId, { note } = {}) {
 export async function getLatestRun(sessionId) {
   return request(`/${encodeURIComponent(sessionId)}/runs/latest`);
 }
+
+export async function updateRunResult(sessionId, fileId, patch) {
+  return request(
+    `/${encodeURIComponent(sessionId)}/runs/latest/results/${encodeURIComponent(fileId)}`,
+    {
+      method: "PATCH",
+      ...jsonBody(patch),
+    },
+  );
+}
+
+function normalizeTake(raw) {
+  if (!raw) return null;
+  return {
+    ...raw,
+    url: resolveUrl(raw.url),
+  };
+}
+
+function normalizePrompt(raw) {
+  if (!raw) return null;
+  return {
+    ...raw,
+    file_ids: Array.isArray(raw.file_ids) ? raw.file_ids : [],
+    takes: Array.isArray(raw.takes) ? raw.takes.map(normalizeTake) : [],
+  };
+}
+
+export async function listRedoPrompts(sessionId) {
+  const data = await request(`/${encodeURIComponent(sessionId)}/redo-prompts`);
+  const items = Array.isArray(data?.items)
+    ? data.items.map(normalizePrompt)
+    : [];
+  return { items };
+}
+
+export async function createRedoPrompts(sessionId, { mode, fileIds, instruction }) {
+  const data = await request(`/${encodeURIComponent(sessionId)}/redo-prompts`, {
+    method: "POST",
+    ...jsonBody({
+      mode,
+      file_ids: fileIds,
+      instruction: typeof instruction === "string" ? instruction.trim() : "",
+    }),
+  });
+  const items = Array.isArray(data?.items)
+    ? data.items.map(normalizePrompt)
+    : [];
+  return { items };
+}
+
+export async function updateRedoPrompt(sessionId, promptId, text) {
+  const data = await request(
+    `/${encodeURIComponent(sessionId)}/redo-prompts/${encodeURIComponent(promptId)}`,
+    {
+      method: "PATCH",
+      ...jsonBody({ text }),
+    },
+  );
+  return normalizePrompt(data);
+}
+
+export async function deleteRedoPrompt(sessionId, promptId) {
+  return request(
+    `/${encodeURIComponent(sessionId)}/redo-prompts/${encodeURIComponent(promptId)}`,
+    { method: "DELETE" },
+  );
+}
+
+export async function addRedoPromptTakes(sessionId, promptId, files, { onGroupDone } = {}) {
+  const list = Array.from(files || []);
+  const validFiles = [];
+  const rejected = [];
+
+  for (const file of list) {
+    const check = validateImageFile(file);
+    if (!check.valid) {
+      rejected.push({ name: file?.name || "file", reason: check.reason });
+    } else {
+      validFiles.push(file);
+    }
+  }
+
+  const groups = chunkFiles(validFiles, UPLOAD_GROUP_SIZE);
+  const added = [];
+  const failedFiles = [];
+  let latestPrompt = null;
+  let lastError = "";
+  let processed = 0;
+
+  for (const group of groups) {
+    const form = new FormData();
+    for (const file of group) {
+      form.append("files", file);
+    }
+
+    try {
+      const data = await request(
+        `/${encodeURIComponent(sessionId)}/redo-prompts/${encodeURIComponent(promptId)}/takes`,
+        {
+          method: "POST",
+          body: form,
+        },
+      );
+      const prompt = normalizePrompt(data?.prompt);
+      const groupAdded = Array.isArray(data?.added)
+        ? data.added.map(normalizeTake)
+        : [];
+      const groupRejected = Array.isArray(data?.rejected) ? data.rejected : [];
+
+      latestPrompt = prompt;
+      added.push(...groupAdded);
+      rejected.push(...groupRejected);
+      processed += group.length;
+
+      if (onGroupDone) {
+        onGroupDone({
+          prompt,
+          added: groupAdded,
+          rejected: groupRejected,
+          failed: [],
+          processed,
+          total: validFiles.length,
+          error: "",
+        });
+      }
+    } catch (err) {
+      const message = err?.message || "Upload failed.";
+      lastError = message;
+      failedFiles.push(...group);
+      processed += group.length;
+
+      if (onGroupDone) {
+        onGroupDone({
+          prompt: latestPrompt,
+          added: [],
+          rejected: [],
+          failed: group,
+          processed,
+          total: validFiles.length,
+          error: message,
+        });
+      }
+    }
+  }
+
+  return {
+    prompt: latestPrompt,
+    added,
+    rejected,
+    failedFiles,
+    error: lastError,
+    totalValid: validFiles.length,
+  };
+}

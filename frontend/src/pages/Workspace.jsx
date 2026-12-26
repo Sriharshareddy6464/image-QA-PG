@@ -26,6 +26,7 @@ import {
   renameSession,
   setShotSheet,
   startRun,
+  updateRunResult,
 } from "../services/queryStore";
 
 const RUN_POLL_INTERVAL_MS = 1500;
@@ -77,11 +78,14 @@ export default function Workspace({ mode, sessionId = null }) {
   const [run, setRun] = useState(null);
   const [runStatus, setRunStatus] = useState("idle"); // idle | loading | ready | none | error
   const [runError, setRunError] = useState("");
+  const [resultErrors, setResultErrors] = useState({});
 
   const activeSessionIdRef = useRef(sessionId);
   const creatingPromiseRef = useRef(null);
   const mutationQueueRef = useRef(Promise.resolve());
   const sessionRef = useRef(session);
+  const runRef = useRef(run);
+  const pendingResultSeqRef = useRef(new Map());
   const masterInFlightCountRef = useRef(0);
   const shotInFlightCountRef = useRef(0);
   const seededRunRef = useRef(null);
@@ -89,6 +93,10 @@ export default function Workspace({ mode, sessionId = null }) {
   useEffect(() => {
     sessionRef.current = session;
   }, [session]);
+
+  useEffect(() => {
+    runRef.current = run;
+  }, [run]);
 
   const fetchSession = useCallback(async (id) => {
     setLoadStatus("loading");
@@ -427,11 +435,139 @@ export default function Workspace({ mode, sessionId = null }) {
     });
   }
 
+  function applyLocalResultPatch(fileId, patch) {
+    setRun((prev) => {
+      if (!prev) return prev;
+      const next = {
+        ...prev,
+        results: prev.results.map((r) =>
+          r.file_id === fileId
+            ? {
+                ...r,
+                ...patch,
+                ...(Object.prototype.hasOwnProperty.call(patch, "master_id")
+                  ? { sort_status: patch.master_id ? "sorted" : null }
+                  : {}),
+              }
+            : r,
+        ),
+      };
+      runRef.current = next;
+      return next;
+    });
+  }
+
+  function handleUpdateResult(fileId, patch) {
+    const targetId = sessionRef.current?.id || activeSessionIdRef.current;
+    const currentRun = runRef.current;
+    if (!targetId || !currentRun) return;
+
+    const prevResult = currentRun.results.find((r) => r.file_id === fileId);
+    if (!prevResult) return;
+
+    const fieldKeys = Object.keys(patch);
+    const rollbackValues = {};
+    for (const key of fieldKeys) {
+      rollbackValues[key] = prevResult[key];
+      if (key === "master_id") {
+        rollbackValues.sort_status = prevResult.sort_status;
+      }
+    }
+
+    // Track per-(fileId, field) sequence so rapid clicks never clobber newer optimistic edits.
+    const opSeqs = {};
+    for (const key of fieldKeys) {
+      const mapKey = `${fileId}:${key}`;
+      const nextSeq = (pendingResultSeqRef.current.get(mapKey) ?? 0) + 1;
+      pendingResultSeqRef.current.set(mapKey, nextSeq);
+      opSeqs[key] = nextSeq;
+    }
+
+    // Optimistic update immediately
+    applyLocalResultPatch(fileId, patch);
+    setResultErrors((prev) => {
+      if (!prev[fileId]) return prev;
+      const next = { ...prev };
+      delete next[fileId];
+      return next;
+    });
+
+    enqueueMutation(async () => {
+      try {
+        const updatedRun = await updateRunResult(targetId, fileId, patch);
+        if (activeSessionIdRef.current !== targetId || !updatedRun) return;
+
+        // Apply authoritative server run, while preserving any newer queued optimistic field values.
+        setRun((current) => {
+          if (!current) return updatedRun;
+          const mergedResults = updatedRun.results.map((serverItem) => {
+            const localItem = current.results.find((r) => r.file_id === serverItem.file_id);
+            if (!localItem) return serverItem;
+            const merged = { ...serverItem };
+            for (const key of ["verdict", "reason", "master_id"]) {
+              const mapKey = `${serverItem.file_id}:${key}`;
+              const activeSeq = pendingResultSeqRef.current.get(mapKey) ?? 0;
+              if (serverItem.file_id === fileId && Object.prototype.hasOwnProperty.call(opSeqs, key)) {
+                if (activeSeq > opSeqs[key]) {
+                  merged[key] = localItem[key];
+                  if (key === "master_id") merged.sort_status = localItem.sort_status;
+                }
+              } else if (activeSeq > 0) {
+                merged[key] = localItem[key];
+                if (key === "master_id") merged.sort_status = localItem.sort_status;
+              }
+            }
+            return merged;
+          });
+          const next = { ...updatedRun, results: mergedResults };
+          runRef.current = next;
+          return next;
+        });
+      } catch (err) {
+        if (activeSessionIdRef.current !== targetId) return;
+        // Revert only fields not superseded by a newer queued click.
+        const revert = {};
+        for (const key of fieldKeys) {
+          const mapKey = `${fileId}:${key}`;
+          if ((pendingResultSeqRef.current.get(mapKey) ?? 0) === opSeqs[key]) {
+            revert[key] = rollbackValues[key];
+            if (key === "master_id") revert.sort_status = rollbackValues.sort_status;
+          }
+        }
+        if (Object.keys(revert).length > 0) {
+          setRun((prev) => {
+            if (!prev) return prev;
+            const next = {
+              ...prev,
+              results: prev.results.map((r) =>
+                r.file_id === fileId ? { ...r, ...revert } : r,
+              ),
+            };
+            runRef.current = next;
+            return next;
+          });
+        }
+        setResultErrors((prev) => ({
+          ...prev,
+          [fileId]: err?.message || "Could not save change.",
+        }));
+      } finally {
+        for (const key of fieldKeys) {
+          const mapKey = `${fileId}:${key}`;
+          if ((pendingResultSeqRef.current.get(mapKey) ?? 0) === opSeqs[key]) {
+            pendingResultSeqRef.current.delete(mapKey);
+          }
+        }
+      }
+    });
+  }
+
   async function handleStartCheck(note) {
     const targetId = sessionRef.current?.id || activeSessionIdRef.current;
     if (!targetId || startingRun) return;
     setStartingRun(true);
     setStartRunError("");
+    setResultErrors({});
     try {
       const createdRun = await startRun(targetId, { note });
       seededRunRef.current = createdRun;
@@ -585,9 +721,14 @@ export default function Workspace({ mode, sessionId = null }) {
         run={run}
         runStatus={runStatus}
         runError={runError}
+        resultErrors={resultErrors}
+        startingRun={startingRun}
+        startRunError={startRunError}
         onRetryLoad={() => fetchLatestRun(session.id)}
         onRename={handleRename}
         onBackToFiles={() => navigate(queryFilesRoute(session.id))}
+        onCheckAgain={() => handleStartCheck("")}
+        onUpdateResult={handleUpdateResult}
       />
     );
   }
