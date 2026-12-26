@@ -34,8 +34,10 @@ const EXT_TO_MIME = {
 
 const sessions = new Map();
 const fileBlobs = new Map(); // fileId -> { bytes: Buffer, mimeType: string, name: string }
+const runsBySession = new Map(); // sessionId -> run
+const runTimers = new Map(); // sessionId -> Timeout
 
-// Optional test-control hooks for deterministic failure / rejection testing.
+// Optional test-control hooks for deterministic failure / rejection / run testing.
 let failNextUploads = 0;
 let failUploadStatus = 500;
 let failUploadDetail = "Simulated upload failure.";
@@ -43,6 +45,10 @@ let failNextListPaths = new Set();
 let failListPaths = new Set();
 let uploadRequestCounter = 0;
 let rejectFileNames = new Set();
+let runMode = "nulls"; // "nulls" | "verdicts"
+let runStepMs = 200;
+let failShotIndex = null; // 0-based shot index to mark failed
+let failLatestRunHttpStatus = null; // e.g. 502 with empty body
 
 function nowIso() {
   return new Date().toISOString();
@@ -77,6 +83,155 @@ function serializeSummary(session) {
     master_count: session.master_shots.length,
     shot_count: session.shots.length,
   };
+}
+
+function readPngDimensions(bytes) {
+  if (!bytes || bytes.length < 24) return { width: null, height: null };
+  if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
+    return {
+      width: bytes.readUInt32BE(16),
+      height: bytes.readUInt32BE(20),
+    };
+  }
+  return { width: null, height: null };
+}
+
+function clearRunTimer(sessionId) {
+  const existing = runTimers.get(sessionId);
+  if (existing) {
+    clearTimeout(existing);
+    runTimers.delete(sessionId);
+  }
+}
+
+function buildResultForShot(session, shot, shotIdx) {
+  const blob = fileBlobs.get(shot.id);
+  const dims = readPngDimensions(blob?.bytes);
+
+  if (failShotIndex !== null && shotIdx === failShotIndex) {
+    return {
+      file_id: shot.id,
+      status: "failed",
+      error: "Could not decode image file.",
+      width: dims.width,
+      height: dims.height,
+      detections: [],
+      master_id: null,
+      sort_status: null,
+      not_detected: null,
+      verdict: null,
+      reason: "",
+    };
+  }
+
+  const detections = [
+    {
+      label: "subject",
+      score: 0.94,
+      box: [0.22, 0.18, 0.56, 0.52],
+    },
+    {
+      label: "prop",
+      score: 0.78,
+      box: [0.64, 0.58, 0.24, 0.26],
+    },
+  ];
+
+  if (runMode === "verdicts") {
+    const cycle = ["correct", "wrong", "redo", null];
+    const verdict = cycle[shotIdx % cycle.length];
+    const master = session.master_shots.length > 0
+      ? session.master_shots[shotIdx % session.master_shots.length]
+      : null;
+    const sortCycle = ["sorted", "sorted", "unsure", null];
+    const sort_status = master ? sortCycle[shotIdx % sortCycle.length] : null;
+    const not_detected =
+      verdict === "wrong"
+        ? ["hat", "jacket"]
+        : verdict === "redo"
+          ? ["lamp"]
+          : verdict === "correct"
+            ? []
+            : null;
+    const reason =
+      verdict === "wrong"
+        ? "Missing jacket and hat from master shot."
+        : verdict === "redo"
+          ? "Lighting differs from master."
+          : verdict === "correct"
+            ? "Matches master framing and elements."
+            : "";
+
+    return {
+      file_id: shot.id,
+      status: "done",
+      error: "",
+      width: dims.width,
+      height: dims.height,
+      detections,
+      master_id: verdict === null ? null : master?.id ?? null,
+      sort_status,
+      not_detected,
+      verdict,
+      reason,
+    };
+  }
+
+  // Default "nulls" mode matching the current backend version
+  return {
+    file_id: shot.id,
+    status: "done",
+    error: "",
+    width: dims.width,
+    height: dims.height,
+    detections,
+    master_id: null,
+    sort_status: null,
+    not_detected: null,
+    verdict: null,
+    reason: "",
+  };
+}
+
+function scheduleRunProgress(sessionId) {
+  clearRunTimer(sessionId);
+
+  const step = () => {
+    const session = sessions.get(sessionId);
+    const run = runsBySession.get(sessionId);
+    if (!session || !run) return;
+
+    if (run.status === "queued") {
+      run.status = "running";
+      runTimers.set(sessionId, setTimeout(step, runStepMs));
+      return;
+    }
+
+    if (run.status === "running") {
+      const nextIdx = run.results.findIndex((r) => r.status === "waiting");
+      if (nextIdx === -1) {
+        run.status = "done";
+        run.finished_at = nowIso();
+        runTimers.delete(sessionId);
+        return;
+      }
+
+      const shot = session.shots[nextIdx];
+      run.results[nextIdx] = buildResultForShot(session, shot, nextIdx);
+      run.done = run.results.filter((r) => r.status === "done" || r.status === "failed").length;
+
+      if (run.done >= run.total) {
+        run.status = "done";
+        run.finished_at = nowIso();
+        runTimers.delete(sessionId);
+        return;
+      }
+
+      runTimers.set(sessionId, setTimeout(step, runStepMs));
+    }
+  };
+
+  runTimers.set(sessionId, setTimeout(step, Math.max(40, Math.floor(runStepMs / 2))));
 }
 
 function wait(ms) {
@@ -193,18 +348,21 @@ const server = http.createServer(async (req, res) => {
     }
 
     const parsedUrl = new URL(req.url || "/", `http://${HOST}:${PORT}`);
-    const pathname = parsedUrl.pathname.length > 1
-      ? parsedUrl.pathname.replace(/\/+$/, "")
-      : parsedUrl.pathname;
+    const pathname =
+      parsedUrl.pathname.length > 1
+        ? parsedUrl.pathname.replace(/\/+$/, "")
+        : parsedUrl.pathname;
 
     if (DELAY_MS > 0 && pathname.startsWith("/api/")) {
       await wait(DELAY_MS);
     }
 
-    // Test-control endpoints (used only by automated mock test runs)
+    // Test-control endpoints
     if (pathname === "/__mock/reset" && req.method === "POST") {
+      for (const sessionId of runTimers.keys()) clearRunTimer(sessionId);
       sessions.clear();
       fileBlobs.clear();
+      runsBySession.clear();
       failNextUploads = 0;
       failUploadStatus = 500;
       failUploadDetail = "Simulated upload failure.";
@@ -212,6 +370,10 @@ const server = http.createServer(async (req, res) => {
       failListPaths = new Set();
       rejectFileNames = new Set();
       uploadRequestCounter = 0;
+      runMode = "nulls";
+      runStepMs = 200;
+      failShotIndex = null;
+      failLatestRunHttpStatus = null;
       sendJson(res, 200, { ok: true });
       return;
     }
@@ -224,6 +386,14 @@ const server = http.createServer(async (req, res) => {
       if (Array.isArray(cfg.rejectFileNames)) rejectFileNames = new Set(cfg.rejectFileNames);
       if (Array.isArray(cfg.failNextListPaths)) failNextListPaths = new Set(cfg.failNextListPaths);
       if (Array.isArray(cfg.failListPaths)) failListPaths = new Set(cfg.failListPaths);
+      if (cfg.runMode === "nulls" || cfg.runMode === "verdicts") runMode = cfg.runMode;
+      if (typeof cfg.runStepMs === "number") runStepMs = cfg.runStepMs;
+      if (cfg.failShotIndex === null || typeof cfg.failShotIndex === "number") {
+        failShotIndex = cfg.failShotIndex;
+      }
+      if (cfg.failLatestRunHttpStatus === null || typeof cfg.failLatestRunHttpStatus === "number") {
+        failLatestRunHttpStatus = cfg.failLatestRunHttpStatus;
+      }
       sendJson(res, 200, {
         failNextUploads,
         failUploadStatus,
@@ -231,6 +401,10 @@ const server = http.createServer(async (req, res) => {
         rejectFileNames: Array.from(rejectFileNames),
         failNextListPaths: Array.from(failNextListPaths),
         failListPaths: Array.from(failListPaths),
+        runMode,
+        runStepMs,
+        failShotIndex,
+        failLatestRunHttpStatus,
       });
       return;
     }
@@ -264,6 +438,10 @@ const server = http.createServer(async (req, res) => {
 
     // GET /api/query-sessions
     if (pathname === "/api/query-sessions" && req.method === "GET") {
+      if (failListPaths.has(pathname)) {
+        sendError(res, 503, "Query sessions temporarily unavailable.");
+        return;
+      }
       if (failNextListPaths.has(pathname)) {
         failNextListPaths.delete(pathname);
         sendError(res, 503, "Query sessions temporarily unavailable.");
@@ -336,11 +514,76 @@ const server = http.createServer(async (req, res) => {
 
     // DELETE /api/query-sessions/:id
     if (rest === "" && req.method === "DELETE") {
+      clearRunTimer(sessionId);
+      runsBySession.delete(sessionId);
       for (const f of session.master_shots) fileBlobs.delete(f.id);
       for (const f of session.shots) fileBlobs.delete(f.id);
       if (session.shot_sheet) fileBlobs.delete(session.shot_sheet.id);
       sessions.delete(sessionId);
       sendNoContent(res);
+      return;
+    }
+
+    // POST /api/query-sessions/:id/runs
+    if (rest === "runs" && req.method === "POST") {
+      if (session.shots.length === 0) {
+        sendError(res, 409, "Add at least one shot before starting a check.");
+        return;
+      }
+      const existingRun = runsBySession.get(sessionId);
+      if (existingRun && (existingRun.status === "queued" || existingRun.status === "running")) {
+        sendError(res, 409, "A check is already running for this session.");
+        return;
+      }
+
+      const body = await readJsonBody(req).catch(() => ({}));
+      const note = typeof body?.note === "string" ? body.note : "";
+      const run = {
+        id: `run-${randomUUID().slice(0, 8)}`,
+        session_id: sessionId,
+        note,
+        status: "queued",
+        total: session.shots.length,
+        done: 0,
+        error: "",
+        created_at: nowIso(),
+        finished_at: null,
+        results: session.shots.map((shot) => ({
+          file_id: shot.id,
+          status: "waiting",
+          error: "",
+          width: readPngDimensions(fileBlobs.get(shot.id)?.bytes).width,
+          height: readPngDimensions(fileBlobs.get(shot.id)?.bytes).height,
+          detections: [],
+          master_id: null,
+          sort_status: null,
+          not_detected: null,
+          verdict: null,
+          reason: "",
+        })),
+      };
+
+      runsBySession.set(sessionId, run);
+      scheduleRunProgress(sessionId);
+      sendJson(res, 202, run);
+      return;
+    }
+
+    // GET /api/query-sessions/:id/runs/latest
+    if (rest === "runs/latest" && req.method === "GET") {
+      if (failLatestRunHttpStatus !== null) {
+        const status = failLatestRunHttpStatus;
+        failLatestRunHttpStatus = null;
+        res.writeHead(status, { "Access-Control-Allow-Origin": "*" });
+        res.end("");
+        return;
+      }
+      const latest = runsBySession.get(sessionId);
+      if (!latest) {
+        sendError(res, 404, "No check run found for this session.");
+        return;
+      }
+      sendJson(res, 200, latest);
       return;
     }
 
@@ -354,7 +597,9 @@ const server = http.createServer(async (req, res) => {
       }
 
       const form = await readFormData(req);
-      const files = form.getAll("files").filter((entry) => entry && typeof entry.arrayBuffer === "function");
+      const files = form
+        .getAll("files")
+        .filter((entry) => entry && typeof entry.arrayBuffer === "function");
       const kind = rest === "master-shots" ? "master" : "shot";
       const target = rest === "master-shots" ? session.master_shots : session.shots;
 
