@@ -214,6 +214,7 @@ class QueryRunResultRow(Base):
     detections_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
     master_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     sort_status: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    sort_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     reason: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     run: Mapped[QueryRunRow] = relationship(back_populates="results", passive_deletes=True)

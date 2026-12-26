@@ -128,26 +128,44 @@ function formatNotDetectedText(result) {
   return result.not_detected.join(", ");
 }
 
+function formatSortReason(code) {
+  if (code === "background_runner_up_too_close") {
+    return "Two masters look too similar";
+  }
+  if (code === "background_score_below_threshold") {
+    return "No master looks close enough";
+  }
+  if (code === "too_little_background") {
+    return "Too little background visible";
+  }
+  return "Could not be sorted";
+}
+
 function resolveMasterDisplay(result, masterById) {
-  if (!result) return { text: "Not sorted yet", needsPicker: true };
+  if (!result) return { text: "Not sorted yet", sortNote: "", needsPicker: true };
   const masterName =
     result.master_id != null
       ? masterById.get(result.master_id)?.name ?? result.master_id
       : null;
 
   if (result.sort_status === "no_match") {
-    return { text: "No match", needsPicker: true };
+    return {
+      text: "No match",
+      sortNote: formatSortReason(result.sort_reason),
+      needsPicker: true,
+    };
   }
   if (result.sort_status === "unsure") {
     return {
       text: masterName ? `Not sure (${masterName})` : "Not sure",
+      sortNote: formatSortReason(result.sort_reason),
       needsPicker: true,
     };
   }
   if (masterName) {
-    return { text: masterName, needsPicker: false };
+    return { text: masterName, sortNote: "", needsPicker: false };
   }
-  return { text: "Not sorted yet", needsPicker: true };
+  return { text: "Not sorted yet", sortNote: "", needsPicker: true };
 }
 
 function matchesFilter(result, filter) {
@@ -328,6 +346,9 @@ function ShotCard({
             >
               {masterInfo.text}
             </span>
+            {masterInfo.sortNote ? (
+              <span className="text-[12px] text-muted">{masterInfo.sortNote}</span>
+            ) : null}
 
             {canEdit && masterShots.length > 0 && masterInfo.needsPicker ? (
               <>

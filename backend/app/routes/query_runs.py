@@ -33,6 +33,7 @@ def _schema(record: run_service.QueryRunRecord) -> QueryRun:
                 detections=[QueryRunDetection(**detection) for detection in item.detections],
                 master_id=item.master_id,
                 sort_status=item.sort_status,
+                sort_reason=item.sort_reason,
                 not_detected=None,
                 verdict=None,
                 reason=item.reason,

@@ -23,6 +23,7 @@ class QueryRunResult(BaseModel):
     detections: list[QueryRunDetection]
     master_id: str | None
     sort_status: Literal["sorted", "unsure", "no_match"] | None
+    sort_reason: str | None = None
     not_detected: list[str] | None
     verdict: Literal["correct", "wrong", "redo"] | None
     reason: str | None

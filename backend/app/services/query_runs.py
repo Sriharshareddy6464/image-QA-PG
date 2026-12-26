@@ -45,6 +45,7 @@ class QueryRunResultRecord:
     detections: list[dict]
     master_id: str | None
     sort_status: str | None
+    sort_reason: str | None
     reason: str | None
 
 
@@ -96,6 +97,7 @@ class QueryRunStore:
             detections=detections if isinstance(detections, list) else [],
             master_id=row.master_id,
             sort_status=row.sort_status,
+            sort_reason=row.sort_reason,
             reason=row.reason,
         )
 
@@ -200,6 +202,7 @@ class QueryRunStore:
         detections: list[dict] | None = None,
         master_id: str | None = None,
         sort_status: str | None = None,
+        sort_reason: str | None = None,
         reason: str | None = None,
     ) -> bool:
         with self._lock, self._factory.begin() as session:
@@ -221,7 +224,9 @@ class QueryRunStore:
             result.detections_json = json.dumps(detections or [], separators=(",", ":"))
             result.master_id = master_id
             result.sort_status = sort_status
-            result.reason = reason
+            result.sort_reason = sort_reason
+            if reason is not None:
+                result.reason = reason
             run.done += 1
             return True
 
@@ -364,7 +369,7 @@ def execute_run(run_id: str) -> None:
                 initial_result.file_id,
                 status="failed",
                 error="Image file was deleted while this check was running.",
-                reason="Image file was deleted while this check was running." if master_features is not None else None,
+                sort_reason="Image file was deleted while this check was running." if master_features is not None else None,
             )
             continue
         try:
@@ -383,7 +388,7 @@ def execute_run(run_id: str) -> None:
                     error=prepared.error or "Image could not be decoded.",
                     sort_status=_sort_status(sort_result["status"]) if sort_result else None,
                     master_id=sort_result["master_id"] if sort_result else None,
-                    reason=sort_result["reason"] if sort_result else None,
+                    sort_reason=sort_result["reason"] if sort_result else None,
                 )
                 continue
             geometry = prepared.geometry()
@@ -403,7 +408,7 @@ def execute_run(run_id: str) -> None:
                     height=geometry["height"],
                     master_id=sort_result["master_id"] if sort_result else None,
                     sort_status=_sort_status(sort_result["status"]) if sort_result else None,
-                    reason=sort_result["reason"] if sort_result else None,
+                    sort_reason=sort_result["reason"] if sort_result else None,
                 )
                 continue
             store.save_result(
@@ -415,7 +420,7 @@ def execute_run(run_id: str) -> None:
                 detections=_detections(detected.get("detections") or []),
                 master_id=sort_result["master_id"] if sort_result else None,
                 sort_status=_sort_status(sort_result["status"]) if sort_result else None,
-                reason=sort_result["reason"] if sort_result else None,
+                sort_reason=sort_result["reason"] if sort_result else None,
             )
         except Exception as exc:
             store.save_result(
