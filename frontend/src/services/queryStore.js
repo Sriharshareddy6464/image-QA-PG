@@ -326,6 +326,8 @@ function normalizeTake(raw) {
   return {
     ...raw,
     url: resolveUrl(raw.url),
+    check_status: raw.check_status || "none",
+    detections: Array.isArray(raw.detections) ? raw.detections : [],
   };
 }
 
@@ -334,6 +336,7 @@ function normalizePrompt(raw) {
   return {
     ...raw,
     file_ids: Array.isArray(raw.file_ids) ? raw.file_ids : [],
+    versions: Array.isArray(raw.versions) ? raw.versions : [],
     takes: Array.isArray(raw.takes) ? raw.takes.map(normalizeTake) : [],
   };
 }
@@ -464,4 +467,38 @@ export async function addRedoPromptTakes(sessionId, promptId, files, { onGroupDo
     error: lastError,
     totalValid: validFiles.length,
   };
+}
+
+export async function recheckRedoPrompt(sessionId, promptId) {
+  const data = await request(
+    `/${encodeURIComponent(sessionId)}/redo-prompts/${encodeURIComponent(promptId)}/recheck`,
+    { method: "POST" },
+  );
+  return normalizePrompt(data);
+}
+
+export async function updateRedoTake(sessionId, promptId, takeId, patch) {
+  const data = await request(
+    `/${encodeURIComponent(sessionId)}/redo-prompts/${encodeURIComponent(promptId)}/takes/${encodeURIComponent(takeId)}`,
+    {
+      method: "PATCH",
+      ...jsonBody(patch),
+    },
+  );
+  return normalizePrompt(data);
+}
+
+export async function createNextPromptVersion(sessionId, promptId, { instruction } = {}) {
+  const body =
+    typeof instruction === "string" && instruction.trim().length > 0
+      ? { instruction: instruction.trim() }
+      : {};
+  const data = await request(
+    `/${encodeURIComponent(sessionId)}/redo-prompts/${encodeURIComponent(promptId)}/next`,
+    {
+      method: "POST",
+      ...jsonBody(body),
+    },
+  );
+  return normalizePrompt(data);
 }

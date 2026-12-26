@@ -1,5 +1,14 @@
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import SessionTitleEditor from "./SessionTitleEditor";
+import {
+  DetectionBoxImage,
+  formatDetectedText,
+  formatNotDetectedText,
+  ReasonEditor,
+  resolveMasterDisplay,
+  VerdictButtons,
+  verdictInfo,
+} from "./shotDisplay";
 
 function BackIcon() {
   return (
@@ -16,47 +25,6 @@ function BackIcon() {
   );
 }
 
-const VERDICT_META = {
-  correct: {
-    label: "Correct",
-    block: "bg-sage",
-    badge: "border-sage/50 bg-sage/10 text-sage",
-    activeBtn: "border-sage bg-sage text-ink",
-    box: "border-sage",
-    tag: "bg-sage text-ink",
-  },
-  wrong: {
-    label: "Wrong",
-    block: "bg-ember",
-    badge: "border-ember/50 bg-ember/10 text-ember",
-    activeBtn: "border-ember bg-ember text-ink",
-    box: "border-ember",
-    tag: "bg-ember text-ink",
-  },
-  redo: {
-    label: "Redo",
-    block: "bg-amber",
-    badge: "border-amber/50 bg-amber/10 text-amber",
-    activeBtn: "border-amber bg-amber text-ink",
-    box: "border-amber",
-    tag: "bg-amber text-ink",
-  },
-  none: {
-    label: "Not judged yet",
-    block: "bg-muted/35",
-    badge: "border-line bg-raised text-muted",
-    activeBtn: "border-line bg-raised text-ivory",
-    box: "border-amber",
-    tag: "bg-amber text-ink",
-  },
-};
-
-const VERDICT_CHOICES = [
-  { value: "correct", label: "Correct" },
-  { value: "wrong", label: "Wrong" },
-  { value: "redo", label: "Redo" },
-];
-
 const FILTERS = [
   { value: "all", label: "All" },
   { value: "unjudged", label: "Not judged" },
@@ -71,102 +39,6 @@ const RUN_STATUS_LABEL = {
   done: "Done",
   failed: "Failed",
 };
-
-function clamp01(value) {
-  const n = Number(value);
-  if (!Number.isFinite(n)) return 0;
-  return Math.min(1, Math.max(0, n));
-}
-
-function normalizeXYWHBox(box) {
-  if (!Array.isArray(box) || box.length !== 4) return null;
-  const [rawX, rawY, rawW, rawH] = box.map(Number);
-  if ([rawX, rawY, rawW, rawH].some((v) => !Number.isFinite(v))) return null;
-  const left = clamp01(rawX);
-  const top = clamp01(rawY);
-  const width = Math.min(1 - left, Math.max(0, rawW));
-  const height = Math.min(1 - top, Math.max(0, rawH));
-  if (width <= 0 || height <= 0) return null;
-  return { left, top, width, height };
-}
-
-function verdictInfo(result) {
-  if (result?.verdict === "correct") return VERDICT_META.correct;
-  if (result?.verdict === "wrong") return VERDICT_META.wrong;
-  if (result?.verdict === "redo") return VERDICT_META.redo;
-  if (result?.status === "failed") {
-    return {
-      label: "Failed",
-      block: "bg-ember/70",
-      badge: "border-ember/50 bg-ember/10 text-ember",
-      box: "border-ember",
-      tag: "bg-ember text-ink",
-    };
-  }
-  return VERDICT_META.none;
-}
-
-function formatDetectedText(result) {
-  if (!result || result.status === "waiting" || result.status === "failed") return "—";
-  const detections = Array.isArray(result.detections) ? result.detections : [];
-  if (detections.length === 0) return "None";
-  return detections
-    .map((d) => {
-      const label = d?.label || "object";
-      return typeof d?.score === "number"
-        ? `${label} (${Math.round(d.score * 100)}%)`
-        : label;
-    })
-    .join(", ");
-}
-
-function formatNotDetectedText(result) {
-  if (!result || result.not_detected == null) return "—";
-  if (!Array.isArray(result.not_detected) || result.not_detected.length === 0) {
-    return "None";
-  }
-  return result.not_detected.join(", ");
-}
-
-function formatSortReason(code) {
-  if (code === "background_runner_up_too_close") {
-    return "Two masters look too similar";
-  }
-  if (code === "background_score_below_threshold") {
-    return "No master looks close enough";
-  }
-  if (code === "too_little_background") {
-    return "Too little background visible";
-  }
-  return "Could not be sorted";
-}
-
-function resolveMasterDisplay(result, masterById) {
-  if (!result) return { text: "Not sorted yet", sortNote: "", needsPicker: true };
-  const masterName =
-    result.master_id != null
-      ? masterById.get(result.master_id)?.name ?? result.master_id
-      : null;
-
-  if (result.sort_status === "no_match") {
-    return {
-      text: "No match",
-      sortNote: formatSortReason(result.sort_reason),
-      needsPicker: true,
-    };
-  }
-  if (result.sort_status === "unsure") {
-    return {
-      text: masterName ? `Not sure (${masterName})` : "Not sure",
-      sortNote: formatSortReason(result.sort_reason),
-      needsPicker: true,
-    };
-  }
-  if (masterName) {
-    return { text: masterName, sortNote: "", needsPicker: false };
-  }
-  return { text: "Not sorted yet", sortNote: "", needsPicker: true };
-}
 
 function matchesFilter(result, filter) {
   if (filter === "all") return true;
@@ -187,94 +59,26 @@ function ShotCard({
   saveError,
   onUpdateResult,
 }) {
-  const reasonInputId = useId();
   const masterSelectId = useId();
   const tickId = useId();
 
   const info = verdictInfo(result);
-  const detections = Array.isArray(result?.detections) ? result.detections : [];
   const isWaiting = !result || result.status === "waiting";
   const isFailed = result?.status === "failed";
-  const hasIntrinsicSize =
-    typeof result?.width === "number" &&
-    result.width > 0 &&
-    typeof result?.height === "number" &&
-    result.height > 0;
-
-  const serverReason = typeof result?.reason === "string" ? result.reason : "";
-  const [reasonDraft, setReasonDraft] = useState(serverReason);
-
-  useEffect(() => {
-    setReasonDraft(serverReason);
-  }, [serverReason]);
-
-  const reasonDirty = reasonDraft !== serverReason;
-
-  function commitReason() {
-    if (!canEdit || !reasonDirty) return;
-    onUpdateResult(shot.id, { reason: reasonDraft.trim() });
-  }
 
   return (
     <article
       id={`check-shot-${shot.id}`}
       className="scroll-mt-6 overflow-hidden rounded-xl border border-line bg-panel"
     >
-      {/* Image area: inline-block wrapper shrinks to exact rendered image rect */}
-      <div className="flex w-full items-center justify-center bg-ink p-4">
-        <div className="relative inline-block max-w-full leading-none">
-          <img
-            src={shot.url}
-            alt={`Shot ${index + 1}: ${shot.name}`}
-            loading="lazy"
-            decoding="async"
-            style={
-              hasIntrinsicSize
-                ? { aspectRatio: `${result.width} / ${result.height}` }
-                : undefined
-            }
-            className="block max-h-[62vh] w-auto max-w-full rounded-sm"
-          />
-
-          {!isFailed && detections.length > 0 ? (
-            <div className="pointer-events-none absolute inset-0">
-              {detections.map((det, detIdx) => {
-                const box = normalizeXYWHBox(det?.box);
-                if (!box) return null;
-                const labelText =
-                  typeof det?.score === "number"
-                    ? `${det.label || "object"} ${Math.round(det.score * 100)}%`
-                    : det?.label || "object";
-                const placeInside = box.top < 0.08;
-                const alignRight = box.left + box.width > 0.72;
-                return (
-                  <div
-                    key={`${det.label ?? "det"}-${detIdx}`}
-                    style={{
-                      left: `${box.left * 100}%`,
-                      top: `${box.top * 100}%`,
-                      width: `${box.width * 100}%`,
-                      height: `${box.height * 100}%`,
-                    }}
-                    className={["absolute border-2", info.box].join(" ")}
-                  >
-                    <span
-                      className={[
-                        "absolute whitespace-nowrap rounded-sm px-1.5 py-0.5 font-mono text-[10px] font-medium leading-none",
-                        alignRight ? "right-[-2px]" : "left-[-2px]",
-                        placeInside ? "top-0" : "bottom-full mb-0.5",
-                        info.tag,
-                      ].join(" ")}
-                    >
-                      {labelText}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          ) : null}
-        </div>
-      </div>
+      <DetectionBoxImage
+        src={shot.url}
+        alt={`Shot ${index + 1}: ${shot.name}`}
+        width={result?.width}
+        height={result?.height}
+        detections={result?.detections}
+        item={result}
+      />
 
       {/* Caption & results under each image */}
       <div className="flex flex-col gap-3 border-t border-line/70 px-5 py-4">
@@ -339,11 +143,7 @@ function ShotCard({
             <span className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-muted">
               Master
             </span>
-            <span
-              className={
-                masterInfo.needsPicker ? "text-amber-soft" : "text-ivory"
-              }
-            >
+            <span className={masterInfo.needsPicker ? "text-amber-soft" : "text-ivory"}>
               {masterInfo.text}
             </span>
             {masterInfo.sortNote ? (
@@ -376,68 +176,22 @@ function ShotCard({
           </div>
 
           {canEdit ? (
-            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={`Judge Shot ${index + 1}`}>
-              {VERDICT_CHOICES.map((choice) => {
-                const active = result?.verdict === choice.value;
-                const meta = VERDICT_META[choice.value];
-                return (
-                  <button
-                    key={choice.value}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() =>
-                      onUpdateResult(shot.id, {
-                        verdict: active ? null : choice.value,
-                      })
-                    }
-                    className={[
-                      "rounded-lg border px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.14em] transition",
-                      active
-                        ? meta.activeBtn
-                        : "border-line bg-raised/60 text-muted hover:border-ivory/40 hover:text-ivory",
-                    ].join(" ")}
-                  >
-                    {choice.label}
-                  </button>
-                );
-              })}
-            </div>
+            <VerdictButtons
+              value={result?.verdict ?? null}
+              ariaLabel={`Judge Shot ${index + 1}`}
+              onSelect={(nextVerdict) =>
+                onUpdateResult(shot.id, { verdict: nextVerdict })
+              }
+            />
           ) : null}
         </div>
 
         {/* Short reason field when run is done/failed */}
         {canEdit ? (
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              commitReason();
-            }}
-            className="flex flex-wrap items-center gap-2"
-          >
-            <label
-              htmlFor={reasonInputId}
-              className="shrink-0 font-mono text-[9.5px] uppercase tracking-[0.14em] text-muted"
-            >
-              Reason
-            </label>
-            <input
-              id={reasonInputId}
-              type="text"
-              value={reasonDraft}
-              onChange={(event) => setReasonDraft(event.target.value)}
-              onBlur={commitReason}
-              placeholder="Short note about this shot"
-              className="min-w-[180px] flex-1 rounded-lg border border-line bg-ink px-3 py-1.5 text-[12.5px] text-ivory placeholder:text-muted/60 focus:border-amber/60 focus:outline-none"
-            />
-            {reasonDirty ? (
-              <button
-                type="submit"
-                className="shrink-0 rounded-lg border border-line bg-raised px-3 py-1.5 font-mono text-[9.5px] uppercase tracking-[0.14em] text-ivory transition hover:border-amber/60 hover:text-amber"
-              >
-                Save
-              </button>
-            ) : null}
-          </form>
+          <ReasonEditor
+            serverReason={result?.reason}
+            onSave={(nextReason) => onUpdateResult(shot.id, { reason: nextReason })}
+          />
         ) : result?.reason ? (
           <p className="text-[12.5px] text-ivory/80">{result.reason}</p>
         ) : null}
@@ -511,12 +265,10 @@ export default function QueryCheckView({
   const isRunActive = run?.status === "queued" || run?.status === "running";
   const canEdit = run?.status === "done" || run?.status === "failed";
 
-  // Keep ticked IDs limited to shots that still exist in session
   const validTickedIds = orderedRows
     .map((row) => row.shot.id)
     .filter((id) => tickedIds.has(id));
 
-  // Batch is only possible for 2+ ticked shots with the same non-null master_id
   let batchDisabledReason = "";
   if (validTickedIds.length < 2) {
     batchDisabledReason = "Batch needs 2 or more shots with the same master.";
@@ -530,7 +282,8 @@ export default function QueryCheckView({
   }
   const batchEligible = batchDisabledReason === "";
   const effectiveMode = redoMode === "batch" && batchEligible ? "batch" : "individual";
-  const canSendRedo = validTickedIds.length > 0 && !creatingRedo && (effectiveMode !== "batch" || batchEligible);
+  const canSendRedo =
+    validTickedIds.length > 0 && !creatingRedo && (effectiveMode !== "batch" || batchEligible);
 
   function toggleTick(shotId) {
     setTickedIds((prev) => {
@@ -576,7 +329,6 @@ export default function QueryCheckView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {/* Top header with title, rename, Check again, and Back to files */}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-4 border-b border-line/60 px-8 py-4">
         <SessionTitleEditor title={session.title} onRename={onRename} />
 
@@ -609,7 +361,6 @@ export default function QueryCheckView({
         </div>
       </div>
 
-      {/* Scrollable main content */}
       <div className="flex-1 overflow-y-auto px-8 py-6">
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 pb-8">
           {startRunError ? (
@@ -656,7 +407,6 @@ export default function QueryCheckView({
             </div>
           ) : (
             <>
-              {/* Progress row and thin block bar */}
               <section
                 aria-label="Check progress"
                 className="rounded-xl border border-line bg-panel px-5 py-4"
@@ -747,7 +497,6 @@ export default function QueryCheckView({
                 </div>
               </section>
 
-              {/* Filter bar above shots */}
               <div
                 className="flex flex-wrap items-center gap-2"
                 role="tablist"
@@ -778,7 +527,6 @@ export default function QueryCheckView({
                 })}
               </div>
 
-              {/* Middle: Shots as large images */}
               <section aria-label="Checked shots" className="flex flex-col gap-6">
                 {visibleRows.length === 0 ? (
                   <div className="rounded-xl border border-line bg-panel px-6 py-10 text-center">
@@ -803,7 +551,6 @@ export default function QueryCheckView({
                 )}
               </section>
 
-              {/* Below: Summary table */}
               <section
                 aria-labelledby="check-table-heading"
                 className="overflow-hidden rounded-xl border border-line bg-panel"
@@ -881,7 +628,6 @@ export default function QueryCheckView({
         </div>
       </div>
 
-      {/* Bottom: Redo prompt composer */}
       <div className="shrink-0 border-t border-line/60 bg-ink/90 px-8 py-3.5">
         <form onSubmit={handleRedoSubmit} className="mx-auto flex max-w-5xl flex-col gap-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2.5">
