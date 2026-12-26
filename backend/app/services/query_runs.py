@@ -459,6 +459,100 @@ def _sort_status(value: str) -> str | None:
     return value if value in {"unsure", "no_match"} else None
 
 
+def prepare_session_master_features(session_id: str) -> dict | None:
+    """Prepare Lab background features for all master shots in a query session."""
+    from app.services.matching.master_sort import prepare_master_features
+
+    query_session = session_store.get(session_id)
+    if query_session is None or not query_session.master_shots:
+        return None
+    try:
+        return prepare_master_features([
+            {"master_id": master.id, "image": session_store.file_path(master).read_bytes()}
+            for master in query_session.master_shots
+        ])
+    except Exception as exc:
+        return {
+            "decoded": [],
+            "valid_masters": [],
+            "master_errors": [{"error": f"{type(exc).__name__}: {str(exc)[:160]}"}],
+        }
+
+
+def inspect_image_bytes(data: bytes, image_id: str, master_features: dict | None) -> dict:
+    """Preprocess, detect with local YOLOX, and sort one image against prepared masters."""
+    from app.services.matching.master_sort import sort_shot_with_master_features
+
+    prepared = preprocess.prepare(
+        data,
+        max_dimension=CV_IMAGE_MAX_DIMENSION,
+        max_bytes=QUERY_MAX_IMAGE_BYTES,
+    )
+    if prepared.status != "ok" or prepared.image is None:
+        sort_result = (
+            sort_shot_with_master_features(master_features, data, image_id)
+            if master_features is not None
+            else None
+        )
+        return {
+            "status": "failed",
+            "detector_unavailable": False,
+            "error": prepared.error or "Image could not be decoded.",
+            "width": None,
+            "height": None,
+            "detections": [],
+            "master_id": sort_result["master_id"] if sort_result else None,
+            "sort_status": _sort_status(sort_result["status"]) if sort_result else None,
+            "sort_reason": sort_result["reason"] if sort_result else None,
+        }
+
+    geometry = prepared.geometry()
+    detected = detector.detect(prepared.image, geometry=geometry)
+    if detected.get("status") in {"unavailable", "disabled"}:
+        reason = detected.get("error") or "YOLOX detector became unavailable."
+        return {
+            "status": "failed",
+            "detector_unavailable": True,
+            "error": f"YOLOX detector unavailable: {reason}",
+            "width": geometry["width"],
+            "height": geometry["height"],
+            "detections": [],
+            "master_id": None,
+            "sort_status": None,
+            "sort_reason": None,
+        }
+
+    sort_result = (
+        sort_shot_with_master_features(master_features, data, image_id)
+        if master_features is not None
+        else None
+    )
+    if detected.get("status") != "ok":
+        return {
+            "status": "failed",
+            "detector_unavailable": False,
+            "error": detected.get("error") or "YOLOX detection failed for this image.",
+            "width": geometry["width"],
+            "height": geometry["height"],
+            "detections": [],
+            "master_id": sort_result["master_id"] if sort_result else None,
+            "sort_status": _sort_status(sort_result["status"]) if sort_result else None,
+            "sort_reason": sort_result["reason"] if sort_result else None,
+        }
+
+    return {
+        "status": "done",
+        "detector_unavailable": False,
+        "error": None,
+        "width": geometry["width"],
+        "height": geometry["height"],
+        "detections": _detections(detected.get("detections") or []),
+        "master_id": sort_result["master_id"] if sort_result else None,
+        "sort_status": _sort_status(sort_result["status"]) if sort_result else None,
+        "sort_reason": sort_result["reason"] if sort_result else None,
+    }
+
+
 def execute_run(run_id: str) -> None:
     """Run one local YOLOX pass off the request thread and persist each result."""
     run = store.get(run_id)
@@ -474,20 +568,7 @@ def execute_run(run_id: str) -> None:
         store.fail(run_id, f"YOLOX detector unavailable: {detail}")
         return
 
-    from app.services.matching.master_sort import prepare_master_features, sort_shot_with_master_features
-
-    query_session = session_store.get(run.session_id)
-    master_features = None
-    if query_session is not None and query_session.master_shots:
-        try:
-            master_features = prepare_master_features([
-                {"master_id": master.id, "image": session_store.file_path(master).read_bytes()}
-                for master in query_session.master_shots
-            ])
-        except Exception as exc:
-            master_features = {"decoded": [], "valid_masters": [], "master_errors": [
-                {"error": f"{type(exc).__name__}: {str(exc)[:160]}"}
-            ]}
+    master_features = prepare_session_master_features(run.session_id)
 
     for initial_result in run.results:
         current = store.get(run_id)
@@ -505,53 +586,21 @@ def execute_run(run_id: str) -> None:
             continue
         try:
             data = session_store.file_path(file_record).read_bytes()
-            prepared = preprocess.prepare(
-                data,
-                max_dimension=CV_IMAGE_MAX_DIMENSION,
-                max_bytes=QUERY_MAX_IMAGE_BYTES,
-            )
-            if prepared.status != "ok" or prepared.image is None:
-                sort_result = sort_shot_with_master_features(master_features, data, file_record.id) if master_features is not None else None
-                store.save_result(
-                    run_id,
-                    initial_result.file_id,
-                    status="failed",
-                    error=prepared.error or "Image could not be decoded.",
-                    sort_status=_sort_status(sort_result["status"]) if sort_result else None,
-                    master_id=sort_result["master_id"] if sort_result else None,
-                    sort_reason=sort_result["reason"] if sort_result else None,
-                )
-                continue
-            geometry = prepared.geometry()
-            detected = detector.detect(prepared.image, geometry=geometry)
-            sort_result = sort_shot_with_master_features(master_features, data, file_record.id) if master_features is not None else None
-            if detected.get("status") in {"unavailable", "disabled"}:
-                reason = detected.get("error") or "YOLOX detector became unavailable."
-                store.fail(run_id, f"YOLOX detector unavailable: {reason}")
+            outcome = inspect_image_bytes(data, file_record.id, master_features)
+            if outcome["detector_unavailable"]:
+                store.fail(run_id, outcome["error"])
                 return
-            if detected.get("status") != "ok":
-                store.save_result(
-                    run_id,
-                    initial_result.file_id,
-                    status="failed",
-                    error=detected.get("error") or "YOLOX detection failed for this image.",
-                    width=geometry["width"],
-                    height=geometry["height"],
-                    master_id=sort_result["master_id"] if sort_result else None,
-                    sort_status=_sort_status(sort_result["status"]) if sort_result else None,
-                    sort_reason=sort_result["reason"] if sort_result else None,
-                )
-                continue
             store.save_result(
                 run_id,
                 initial_result.file_id,
-                status="done",
-                width=geometry["width"],
-                height=geometry["height"],
-                detections=_detections(detected.get("detections") or []),
-                master_id=sort_result["master_id"] if sort_result else None,
-                sort_status=_sort_status(sort_result["status"]) if sort_result else None,
-                sort_reason=sort_result["reason"] if sort_result else None,
+                status=outcome["status"],
+                error=outcome["error"],
+                width=outcome["width"],
+                height=outcome["height"],
+                detections=outcome["detections"],
+                master_id=outcome["master_id"],
+                sort_status=outcome["sort_status"],
+                sort_reason=outcome["sort_reason"],
             )
         except Exception as exc:
             store.save_result(

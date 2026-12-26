@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 
 from app.config import DATABASE_URL, QUERY_SESSION_DIR
 from app.models import (
@@ -23,8 +23,10 @@ from app.services import database
 from app.services.query_sessions import clean_name
 
 BATCH_ERROR_MESSAGE = "Batch needs shots from the same master."
+RECHECK_RESTART_ERROR = "Stopped by a restart. Check again."
 MAX_REDO_FILE_IDS = 200
 MAX_PROMPT_TEXT_LENGTH = 4000
+MAX_TAKE_REASON_LENGTH = 1000
 
 
 def _now() -> datetime:
@@ -70,6 +72,17 @@ def build_prompt_text(
     return "\n".join(lines)
 
 
+class RedoConflictError(ValueError):
+    """Raised when a recheck or next-prompt action conflicts with current state."""
+
+
+@dataclass(frozen=True)
+class QueryRedoVersionRecord:
+    for_take: int
+    text: str
+    created_at: datetime
+
+
 @dataclass(frozen=True)
 class QueryRedoTakeRecord:
     take: int
@@ -81,6 +94,16 @@ class QueryRedoTakeRecord:
     mime_type: str
     size_bytes: int
     created_at: datetime
+    check_status: str
+    error: str | None
+    width: int | None
+    height: int | None
+    detections: list[dict]
+    master_id: str | None
+    sort_status: str | None
+    sort_reason: str | None
+    verdict: str | None
+    reason: str | None
 
 
 @dataclass(frozen=True)
@@ -92,12 +115,27 @@ class QueryRedoPromptRecord:
     file_ids: list[str]
     master_id: str | None
     text: str
+    versions: list[QueryRedoVersionRecord]
     created_at: datetime
     updated_at: datetime
     takes: list[QueryRedoTakeRecord]
 
 
+def _parse_versions(raw_json: str | None, fallback_text: str, fallback_created_at: str) -> list[dict]:
+    try:
+        parsed = json.loads(raw_json or "[]")
+    except (TypeError, json.JSONDecodeError):
+        parsed = []
+    if not isinstance(parsed, list) or len(parsed) == 0:
+        return [{"for_take": 2, "text": fallback_text, "created_at": fallback_created_at}]
+    return parsed
+
+
 def _take_record(row: QueryRedoTakeRow) -> QueryRedoTakeRecord:
+    try:
+        detections = json.loads(row.detections_json or "[]")
+    except (TypeError, json.JSONDecodeError):
+        detections = []
     return QueryRedoTakeRecord(
         take=row.take,
         id=row.id,
@@ -108,6 +146,16 @@ def _take_record(row: QueryRedoTakeRow) -> QueryRedoTakeRecord:
         mime_type=row.mime_type,
         size_bytes=row.size_bytes,
         created_at=_parse(row.created_at),
+        check_status=row.check_status or "none",
+        error=row.error,
+        width=row.width,
+        height=row.height,
+        detections=detections if isinstance(detections, list) else [],
+        master_id=row.master_id,
+        sort_status=row.sort_status,
+        sort_reason=row.sort_reason,
+        verdict=row.verdict,
+        reason=row.reason,
     )
 
 
@@ -144,6 +192,15 @@ class QueryRedoStore:
             file_ids = json.loads(row.file_ids_json or "[]")
         except (TypeError, json.JSONDecodeError):
             file_ids = []
+        raw_versions = _parse_versions(row.versions_json, row.text, row.created_at)
+        versions = [
+            QueryRedoVersionRecord(
+                for_take=int(item["for_take"]),
+                text=str(item["text"]),
+                created_at=_parse(str(item["created_at"])),
+            )
+            for item in raw_versions
+        ]
         return QueryRedoPromptRecord(
             id=row.id,
             session_id=row.session_id,
@@ -152,6 +209,7 @@ class QueryRedoStore:
             file_ids=file_ids if isinstance(file_ids, list) else [],
             master_id=row.master_id,
             text=row.text,
+            versions=versions,
             created_at=_parse(row.created_at),
             updated_at=_parse(row.updated_at),
             takes=[_take_record(item) for item in take_rows],
@@ -185,6 +243,13 @@ class QueryRedoStore:
                     QueryRedoPromptRow.session_id == session_id,
                     QueryRedoPromptRow.id == prompt_id,
                 )
+            )
+            return self._prompt_record(session, row) if row is not None else None
+
+    def get_prompt_by_id(self, prompt_id: str) -> QueryRedoPromptRecord | None:
+        with self._factory() as session:
+            row = session.scalar(
+                select(QueryRedoPromptRow).where(QueryRedoPromptRow.id == prompt_id)
             )
             return self._prompt_record(session, row) if row is not None else None
 
@@ -263,6 +328,7 @@ class QueryRedoStore:
                 now = _iso(_now())
                 prompt_id = uuid.uuid4().hex
                 code = self._next_code(session, session_id)
+                versions = [{"for_take": 2, "text": text, "created_at": now}]
                 session.add(
                     QueryRedoPromptRow(
                         id=prompt_id,
@@ -272,6 +338,7 @@ class QueryRedoStore:
                         file_ids_json=json.dumps(file_ids, separators=(",", ":")),
                         master_id=shared_master_id,
                         text=text,
+                        versions_json=json.dumps(versions, separators=(",", ":")),
                         next_take=2,
                         created_at=now,
                         updated_at=now,
@@ -300,6 +367,7 @@ class QueryRedoStore:
                     now = _iso(_now())
                     prompt_id = uuid.uuid4().hex
                     code = self._next_code(session, session_id)
+                    versions = [{"for_take": 2, "text": text, "created_at": now}]
                     session.add(
                         QueryRedoPromptRow(
                             id=prompt_id,
@@ -309,6 +377,7 @@ class QueryRedoStore:
                             file_ids_json=json.dumps([fid], separators=(",", ":")),
                             master_id=mid,
                             text=text,
+                            versions_json=json.dumps(versions, separators=(",", ":")),
                             next_take=2,
                             created_at=now,
                             updated_at=now,
@@ -340,6 +409,9 @@ class QueryRedoStore:
             if row is None:
                 return None
             row.text = text
+            versions = _parse_versions(row.versions_json, row.text, row.created_at)
+            versions[-1]["text"] = text
+            row.versions_json = json.dumps(versions, separators=(",", ":"))
             row.updated_at = _iso(_now())
         return self.get_prompt(session_id, prompt_id)
 
@@ -413,7 +485,9 @@ class QueryRedoStore:
                     )
                     if prompt_row is None:
                         raise KeyError(prompt_id)
-                    take_number = prompt_row.next_take
+                    versions = _parse_versions(prompt_row.versions_json, prompt_row.text, prompt_row.created_at)
+                    target_for_take = int(versions[-1]["for_take"])
+                    take_number = max(prompt_row.next_take, target_for_take)
                     prompt_row.next_take = take_number + 1
                     prompt_row.updated_at = _iso(_now())
                     created_at = _now()
@@ -427,6 +501,8 @@ class QueryRedoStore:
                         mime_type=mime_type,
                         size_bytes=len(data),
                         created_at=_iso(created_at),
+                        check_status="none",
+                        detections_json="[]",
                     )
                     session.add(take_row)
                     session.flush()
@@ -451,5 +527,290 @@ class QueryRedoStore:
     def take_path(self, record: QueryRedoTakeRecord) -> Path:
         return self._take_path(record)
 
+    def start_recheck(self, session_id: str, prompt_id: str) -> QueryRedoPromptRecord:
+        with self._lock, self._factory.begin() as session:
+            prompt_row = session.scalar(
+                select(QueryRedoPromptRow).where(
+                    QueryRedoPromptRow.session_id == session_id,
+                    QueryRedoPromptRow.id == prompt_id,
+                )
+            )
+            if prompt_row is None:
+                raise KeyError(prompt_id)
+            take_rows = session.scalars(
+                select(QueryRedoTakeRow)
+                .where(QueryRedoTakeRow.prompt_id == prompt_id)
+                .order_by(QueryRedoTakeRow.seq)
+            ).all()
+            if any(t.check_status == "waiting" for t in take_rows):
+                raise RedoConflictError("A recheck is already running for this prompt.")
+            pending_rows = [t for t in take_rows if t.check_status in {"none", "failed"}]
+            if not pending_rows:
+                raise RedoConflictError("There are no unchecked or failed takes to check.")
+            for row in pending_rows:
+                row.check_status = "waiting"
+                row.error = None
+            prompt_row.updated_at = _iso(_now())
+        updated = self.get_prompt(session_id, prompt_id)
+        if updated is None:
+            raise KeyError(prompt_id)
+        return updated
+
+    def save_take_check(
+        self,
+        prompt_id: str,
+        take_id: str,
+        *,
+        status: str,
+        error: str | None = None,
+        width: int | None = None,
+        height: int | None = None,
+        detections: list[dict] | None = None,
+        master_id: str | None = None,
+        sort_status: str | None = None,
+        sort_reason: str | None = None,
+    ) -> bool:
+        with self._lock, self._factory.begin() as session:
+            take_row = session.scalar(
+                select(QueryRedoTakeRow).where(
+                    QueryRedoTakeRow.prompt_id == prompt_id,
+                    QueryRedoTakeRow.id == take_id,
+                )
+            )
+            if take_row is None or take_row.check_status != "waiting":
+                return False
+            take_row.check_status = status
+            take_row.error = error
+            take_row.width = width
+            take_row.height = height
+            take_row.detections_json = json.dumps(detections or [], separators=(",", ":"))
+            take_row.master_id = master_id
+            take_row.sort_status = sort_status
+            take_row.sort_reason = sort_reason
+            return True
+
+    def fail_waiting_takes(self, prompt_id: str, error: str) -> int:
+        with self._lock, self._factory.begin() as session:
+            res = session.execute(
+                update(QueryRedoTakeRow)
+                .where(
+                    QueryRedoTakeRow.prompt_id == prompt_id,
+                    QueryRedoTakeRow.check_status == "waiting",
+                )
+                .values(check_status="failed", error=error)
+            )
+            return int(res.rowcount or 0)
+
+    def recover_interrupted_rechecks(self) -> int:
+        with self._lock, self._factory.begin() as session:
+            res = session.execute(
+                update(QueryRedoTakeRow)
+                .where(QueryRedoTakeRow.check_status == "waiting")
+                .values(check_status="failed", error=RECHECK_RESTART_ERROR)
+            )
+            return int(res.rowcount or 0)
+
+    def update_take(
+        self,
+        session_id: str,
+        prompt_id: str,
+        take_id: str,
+        *,
+        fields_set: set[str],
+        verdict: str | None = None,
+        reason: str | None = None,
+    ) -> QueryRedoPromptRecord:
+        with self._lock, self._factory.begin() as session:
+            prompt_row = session.scalar(
+                select(QueryRedoPromptRow).where(
+                    QueryRedoPromptRow.session_id == session_id,
+                    QueryRedoPromptRow.id == prompt_id,
+                )
+            )
+            if prompt_row is None:
+                raise KeyError("prompt")
+            take_row = session.scalar(
+                select(QueryRedoTakeRow).where(
+                    QueryRedoTakeRow.session_id == session_id,
+                    QueryRedoTakeRow.prompt_id == prompt_id,
+                    QueryRedoTakeRow.id == take_id,
+                )
+            )
+            if take_row is None:
+                raise KeyError("take")
+
+            if "verdict" in fields_set:
+                if verdict is not None and verdict not in {"correct", "wrong", "redo"}:
+                    raise ValueError("verdict must be correct, wrong, redo or null.")
+                take_row.verdict = verdict
+
+            if "reason" in fields_set:
+                if reason is None:
+                    take_row.reason = None
+                else:
+                    if len(reason) > MAX_TAKE_REASON_LENGTH:
+                        raise ValueError(f"reason must be at most {MAX_TAKE_REASON_LENGTH} characters.")
+                    take_row.reason = reason.strip() or None
+
+            prompt_row.updated_at = _iso(_now())
+
+        updated = self.get_prompt(session_id, prompt_id)
+        if updated is None:
+            raise KeyError("prompt")
+        return updated
+
+    def create_next_version(
+        self,
+        session_id: str,
+        prompt_id: str,
+        *,
+        instruction: str | None = None,
+    ) -> QueryRedoPromptRecord:
+        clean_instruction = (instruction or "").strip() or None
+
+        with self._lock, self._factory.begin() as session:
+            prompt_row = session.scalar(
+                select(QueryRedoPromptRow).where(
+                    QueryRedoPromptRow.session_id == session_id,
+                    QueryRedoPromptRow.id == prompt_id,
+                )
+            )
+            if prompt_row is None:
+                raise KeyError(prompt_id)
+
+            take_rows = session.scalars(
+                select(QueryRedoTakeRow)
+                .where(QueryRedoTakeRow.prompt_id == prompt_id)
+                .order_by(QueryRedoTakeRow.take.desc())
+            ).all()
+            if not take_rows:
+                raise RedoConflictError("Upload and mark a take before creating the next prompt.")
+
+            newest_take = take_rows[0]
+            if newest_take.verdict not in {"wrong", "redo"}:
+                raise RedoConflictError(
+                    "Mark the newest take as Wrong or Redo before creating the next prompt."
+                )
+
+            versions = _parse_versions(prompt_row.versions_json, prompt_row.text, prompt_row.created_at)
+            newest_version_for = int(versions[-1]["for_take"])
+            if newest_take.take < newest_version_for:
+                raise RedoConflictError(
+                    "A newer prompt version is already waiting for its image."
+                )
+
+            next_for_take = max(prompt_row.next_take, newest_take.take + 1)
+
+            try:
+                file_ids = json.loads(prompt_row.file_ids_json or "[]")
+            except (TypeError, json.JSONDecodeError):
+                file_ids = []
+
+            all_files = session.scalars(
+                select(QuerySessionFileRow).where(
+                    QuerySessionFileRow.query_session_id == session_id
+                )
+            ).all()
+            shots_by_id = {f.id: f.name for f in all_files if f.kind == "shot"}
+            masters_by_id = {f.id: f.name for f in all_files if f.kind == "master"}
+
+            shot_names = [shots_by_id.get(fid, "removed shot") for fid in file_ids] or ["shot"]
+            effective_master_id = newest_take.master_id or prompt_row.master_id
+            master_name = masters_by_id.get(effective_master_id) if effective_master_id else None
+
+            last_marked = next((t for t in take_rows if t.verdict is not None), newest_take)
+            reasons = (
+                [(f"take {last_marked.take}", last_marked.reason.strip())]
+                if last_marked.reason and last_marked.reason.strip()
+                else []
+            )
+            if prompt_row.mode == "individual" and reasons:
+                reasons = [(shot_names[0], reasons[0][1])]
+
+            text = build_prompt_text(
+                mode=prompt_row.mode,
+                shot_names=shot_names,
+                master_name=master_name,
+                reasons=reasons,
+                instruction=clean_instruction,
+            )
+            now = _iso(_now())
+            versions.append({"for_take": next_for_take, "text": text, "created_at": now})
+            prompt_row.versions_json = json.dumps(versions, separators=(",", ":"))
+            prompt_row.text = text
+            prompt_row.updated_at = now
+
+        updated = self.get_prompt(session_id, prompt_id)
+        if updated is None:
+            raise KeyError(prompt_id)
+        return updated
+
 
 store = QueryRedoStore(QUERY_SESSION_DIR)
+
+
+def execute_recheck(prompt_id: str) -> None:
+    """Recheck all waiting takes of one redo prompt using the shared run helpers."""
+    from app.services import query_runs
+
+    prompt = store.get_prompt_by_id(prompt_id)
+    if prompt is None:
+        return
+
+    waiting_takes = [t for t in prompt.takes if t.check_status == "waiting"]
+    if not waiting_takes:
+        return
+
+    try:
+        ready = query_runs.detector.readiness()
+    except Exception as exc:
+        store.fail_waiting_takes(
+            prompt_id,
+            f"YOLOX detector unavailable: readiness check failed ({type(exc).__name__}).",
+        )
+        return
+    if not ready.get("ready"):
+        detail = str(ready.get("error") or "YOLOX model readiness check failed.")
+        store.fail_waiting_takes(prompt_id, f"YOLOX detector unavailable: {detail}")
+        return
+
+    master_features = query_runs.prepare_session_master_features(prompt.session_id)
+
+    for take in waiting_takes:
+        current = store.get_prompt_by_id(prompt_id)
+        if current is None:
+            return
+        try:
+            path = store.take_path(take)
+            if not path.is_file():
+                store.save_take_check(
+                    prompt_id,
+                    take.id,
+                    status="failed",
+                    error="Image file is missing on disk.",
+                )
+                continue
+            data = path.read_bytes()
+            outcome = query_runs.inspect_image_bytes(data, take.id, master_features)
+            if outcome["detector_unavailable"]:
+                store.fail_waiting_takes(prompt_id, outcome["error"])
+                return
+            store.save_take_check(
+                prompt_id,
+                take.id,
+                status=outcome["status"],
+                error=outcome["error"],
+                width=outcome["width"],
+                height=outcome["height"],
+                detections=outcome["detections"],
+                master_id=outcome["master_id"],
+                sort_status=outcome["sort_status"],
+                sort_reason=outcome["sort_reason"],
+            )
+        except Exception as exc:
+            store.save_take_check(
+                prompt_id,
+                take.id,
+                status="failed",
+                error=f"{type(exc).__name__}: {str(exc)[:240]}",
+            )
