@@ -34,9 +34,13 @@ function BackIcon() {
 
 export default function QueryFilesView({
   session,
+  shotUpload,
+  removeError,
+  removingIds,
   onRename,
   onBackToSource,
   onAddShots,
+  onRetryShots,
   onRemoveFile,
 }) {
   const uploadInputId = useId();
@@ -44,19 +48,11 @@ export default function QueryFilesView({
   const uploadInputRef = useRef(null);
 
   const [dragging, setDragging] = useState(false);
-  const [uploadError, setUploadError] = useState("");
   const [chatText, setChatText] = useState("");
   const [chatNote, setChatNote] = useState("");
 
-  function handleShotFiles(fileList) {
-    if (!fileList || fileList.length === 0) return;
-    const result = onAddShots(fileList);
-    if (result.rejected.length > 0) {
-      setUploadError(formatRejectedMessage(result.rejected, "image"));
-    } else {
-      setUploadError("");
-    }
-  }
+  const rejectedMsg = formatRejectedMessage(shotUpload.rejected, "image");
+  const hasFailed = shotUpload.failedFiles.length > 0;
 
   function handleChatSubmit(event) {
     event.preventDefault();
@@ -79,7 +75,7 @@ export default function QueryFilesView({
       onDrop={(event) => {
         event.preventDefault();
         setDragging(false);
-        handleShotFiles(event.dataTransfer.files);
+        onAddShots(event.dataTransfer.files);
       }}
       className={[
         "flex min-h-0 flex-1 flex-col transition-colors",
@@ -106,63 +102,106 @@ export default function QueryFilesView({
         <section
           aria-labelledby="files-to-check-heading"
           className={[
-            "flex min-h-[210px] shrink-0 basis-1/3 flex-col rounded-xl border bg-panel p-5 transition",
+            "flex min-h-[210px] shrink-0 flex-col rounded-xl border bg-panel p-5 transition",
             dragging ? "border-amber" : "border-line",
           ].join(" ")}
         >
-          <h1
-            id="files-to-check-heading"
-            className="text-[14px] font-medium tracking-[0.02em] text-ivory"
-          >
-            Files to check
-          </h1>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h1
+              id="files-to-check-heading"
+              className="text-[14px] font-medium tracking-[0.02em] text-ivory"
+            >
+              Files to check
+            </h1>
 
-          {uploadError ? (
+            {shotUpload.active ? (
+              <p aria-live="polite" className="text-[12.5px] text-amber-soft">
+                Uploading {shotUpload.done} of {shotUpload.total}
+              </p>
+            ) : null}
+          </div>
+
+          {removeError ? (
             <p
               role="alert"
               className="mt-3 rounded-lg border border-ember/40 bg-ember/10 px-3 py-2 text-[12.5px] text-ember"
             >
-              {uploadError}
+              {removeError}
             </p>
           ) : null}
 
+          {rejectedMsg ? (
+            <p
+              role="alert"
+              className="mt-3 rounded-lg border border-ember/40 bg-ember/10 px-3 py-2 text-[12.5px] text-ember"
+            >
+              {rejectedMsg}
+            </p>
+          ) : null}
+
+          {hasFailed ? (
+            <div
+              role="alert"
+              className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-ember/40 bg-ember/10 px-3 py-2 text-[12.5px] text-ember"
+            >
+              <span>
+                {shotUpload.failedFiles.length}{" "}
+                {shotUpload.failedFiles.length === 1 ? "file" : "files"} failed to upload.{" "}
+                {shotUpload.error}
+              </span>
+              <button
+                type="button"
+                disabled={shotUpload.active}
+                onClick={onRetryShots}
+                className="shrink-0 rounded-md border border-ember/60 px-3 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-ivory transition hover:bg-ember/20 disabled:opacity-50"
+              >
+                Retry
+              </button>
+            </div>
+          ) : null}
+
           {session.shots.length > 0 ? (
-            <ul className="mt-3 flex flex-1 items-center gap-3 overflow-x-auto overflow-y-hidden pb-1">
-              {session.shots.map((shot) => (
-                <li
-                  key={shot.id}
-                  className="relative w-32 shrink-0 overflow-hidden rounded-lg border border-line bg-ink"
-                >
-                  <div className="aspect-[4/3] w-full overflow-hidden bg-raised">
-                    {shot.url ? (
-                      <img
-                        src={shot.url}
-                        alt={shot.name}
-                        className="h-full w-full object-cover"
-                      />
-                    ) : null}
-                  </div>
-                  <p
-                    title={shot.name}
-                    className="truncate px-2 py-1.5 text-[11px] text-muted"
+            <ul className="mt-3 flex shrink-0 items-center gap-3 overflow-x-auto overflow-y-hidden pb-1.5">
+              {session.shots.map((shot) => {
+                const removing = removingIds.has(shot.id);
+                return (
+                  <li
+                    key={shot.id}
+                    className="relative w-32 shrink-0 overflow-hidden rounded-lg border border-line bg-ink"
                   >
-                    {shot.name}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => onRemoveFile(shot.id)}
-                    aria-label={`Remove ${shot.name}`}
-                    className="absolute right-1.5 top-1.5 inline-flex h-6 w-6 items-center justify-center rounded-md border border-line bg-ink/90 text-ivory transition hover:border-ember hover:text-ember"
-                  >
-                    <CloseIcon />
-                  </button>
-                </li>
-              ))}
+                    <div className="aspect-[4/3] w-full overflow-hidden bg-raised">
+                      {shot.url ? (
+                        <img
+                          src={shot.url}
+                          alt={shot.name}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : null}
+                    </div>
+                    <p
+                      title={shot.name}
+                      className="truncate px-2 py-1.5 text-[11px] text-muted"
+                    >
+                      {shot.name}
+                    </p>
+                    <button
+                      type="button"
+                      disabled={removing}
+                      onClick={() => onRemoveFile(shot.id)}
+                      aria-label={`Remove ${shot.name}`}
+                      className="absolute right-1.5 top-1.5 inline-flex h-6 w-6 items-center justify-center rounded-md border border-line bg-ink/90 text-ivory transition hover:border-ember hover:text-ember disabled:opacity-40"
+                    >
+                      <CloseIcon />
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           ) : (
             <div className="mt-4 flex flex-1 items-center justify-center rounded-lg border border-dashed border-line px-4 text-center">
               <p className="text-[13px] text-muted">
-                No files added yet. Drop images here or use the upload button below.
+                No files added yet. Drop PNG, JPG, or WebP images here or use the upload button
+                below.
               </p>
             </div>
           )}
@@ -216,7 +255,7 @@ export default function QueryFilesView({
               multiple
               accept={IMAGE_ACCEPT}
               onChange={(event) => {
-                handleShotFiles(event.target.files);
+                onAddShots(event.target.files);
                 event.target.value = "";
               }}
               className="sr-only"

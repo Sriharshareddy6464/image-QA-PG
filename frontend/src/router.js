@@ -4,6 +4,7 @@ export const ROUTES = {
   workflow: "/",
   dashboard: "/dashboard",
   workspace: "/workspace",
+  workspaceQuery: "/workspace/query",
   workspaceBatch: "/workspace/batch",
   workspaceProject: "/workspace/project",
   studio: "/studio",
@@ -51,6 +52,7 @@ export function matchRoute(path) {
   if (clean === ROUTES.workflow) return { name: "workflow", params: {} };
   if (clean === ROUTES.dashboard) return { name: "dashboard", params: {} };
   if (clean === ROUTES.workspace) return { name: "workspace", params: {} };
+  if (clean === ROUTES.workspaceQuery) return { name: "queryDraft", params: {} };
   if (clean === ROUTES.workspaceBatch) return { name: "workspaceBatch", params: {} };
   if (clean === ROUTES.workspaceProject) return { name: "workspaceProject", params: {} };
   if (clean === ROUTES.studio) return { name: "studio", params: {} };

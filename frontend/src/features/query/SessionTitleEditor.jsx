@@ -7,6 +7,7 @@ export default function SessionTitleEditor({ title, onRename }) {
   const renameButtonRef = useRef(null);
 
   const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [draft, setDraft] = useState(title);
   const [error, setError] = useState("");
   const shouldReturnFocusRef = useRef(false);
@@ -35,28 +36,33 @@ export default function SessionTitleEditor({ title, onRename }) {
   }
 
   function cancelEditing() {
+    if (saving) return;
     setDraft(title);
     setError("");
     shouldReturnFocusRef.current = true;
     setEditing(false);
   }
 
-  function commitSave(event) {
+  async function commitSave(event) {
     if (event) event.preventDefault();
+    if (saving) return;
     const trimmed = draft.trim();
     if (!trimmed) {
       setError("Title cannot be empty.");
       inputRef.current?.focus();
       return;
     }
+    setSaving(true);
+    setError("");
     try {
-      onRename(trimmed);
-      setError("");
+      await onRename(trimmed);
       shouldReturnFocusRef.current = true;
       setEditing(false);
     } catch (err) {
-      setError(err?.message || "Title cannot be empty.");
+      setError(err?.message || "Could not rename session.");
       inputRef.current?.focus();
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -77,6 +83,7 @@ export default function SessionTitleEditor({ title, onRename }) {
           ref={inputRef}
           id={inputId}
           type="text"
+          disabled={saving}
           value={draft}
           onChange={(event) => {
             setDraft(event.target.value);
@@ -85,18 +92,20 @@ export default function SessionTitleEditor({ title, onRename }) {
           onKeyDown={handleKeyDown}
           aria-invalid={error ? "true" : undefined}
           aria-describedby={error ? errorId : undefined}
-          className="min-w-[220px] max-w-md flex-1 rounded-lg border border-amber/60 bg-raised px-3 py-1.5 text-[15px] text-ivory focus:border-amber focus:outline-none"
+          className="min-w-[220px] max-w-md flex-1 rounded-lg border border-amber/60 bg-raised px-3 py-1.5 text-[15px] text-ivory focus:border-amber focus:outline-none disabled:opacity-60"
         />
         <button
           type="submit"
-          className="rounded-lg bg-amber px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-ink transition hover:bg-amber-soft"
+          disabled={saving}
+          className="rounded-lg bg-amber px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-ink transition hover:bg-amber-soft disabled:cursor-not-allowed disabled:opacity-60"
         >
-          Save
+          {saving ? "Saving..." : "Save"}
         </button>
         <button
           type="button"
+          disabled={saving}
           onClick={cancelEditing}
-          className="rounded-lg border border-line px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-muted transition hover:border-ivory/40 hover:text-ivory"
+          className="rounded-lg border border-line px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-muted transition hover:border-ivory/40 hover:text-ivory disabled:cursor-not-allowed disabled:opacity-60"
         >
           Cancel
         </button>

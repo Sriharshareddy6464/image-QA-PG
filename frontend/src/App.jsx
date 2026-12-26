@@ -43,6 +43,8 @@ export default function App() {
       return <QueryDashboard />;
     case "workspace":
       return <Workspace mode="empty" />;
+    case "queryDraft":
+      return <Workspace mode="queryDraft" />;
     case "workspaceBatch":
       return <Workspace mode="batch" />;
     case "workspaceProject":

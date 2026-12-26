@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { navigate, ROUTES } from "../../router";
-import SampleDataBadge from "./SampleDataBadge";
 
 function FrameMark() {
   return (
@@ -133,8 +132,6 @@ export default function WorkspaceShell({ activeItem = null, onSelectItem, childr
               Dashboard
             </a>
           </div>
-
-          <SampleDataBadge />
         </div>
       </header>
 

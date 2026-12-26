@@ -43,8 +43,14 @@ function FileIcon() {
 
 export default function QuerySourceView({
   session,
+  masterUpload,
+  sheetUploading,
+  sheetError,
+  removeError,
+  removingIds,
   onRename,
   onAddMasterShots,
+  onRetryMasterShots,
   onSetShotSheet,
   onRemoveFile,
   onContinue,
@@ -54,32 +60,12 @@ export default function QuerySourceView({
   const masterInputRef = useRef(null);
   const sheetInputRef = useRef(null);
 
-  const [masterError, setMasterError] = useState("");
-  const [sheetError, setSheetError] = useState("");
   const [masterDragging, setMasterDragging] = useState(false);
   const [sheetDragging, setSheetDragging] = useState(false);
 
-  const canContinue = session.masterShots.length > 0;
-
-  function handleMasterFiles(fileList) {
-    if (!fileList || fileList.length === 0) return;
-    const result = onAddMasterShots(fileList);
-    if (result.rejected.length > 0) {
-      setMasterError(formatRejectedMessage(result.rejected, "image"));
-    } else {
-      setMasterError("");
-    }
-  }
-
-  function handleSheetFiles(fileList) {
-    if (!fileList || fileList.length === 0) return;
-    const result = onSetShotSheet(fileList);
-    if (result.rejected.length > 0) {
-      setSheetError(formatRejectedMessage(result.rejected, "sheet"));
-    } else {
-      setSheetError("");
-    }
-  }
+  const canContinue = Boolean(session.id) && session.masterShots.length > 0;
+  const masterRejectedMsg = formatRejectedMessage(masterUpload.rejected, "image");
+  const hasMasterFailed = masterUpload.failedFiles.length > 0;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -96,6 +82,15 @@ export default function QuerySourceView({
             <p className="mt-1.5 text-[14px] text-muted">What we compare with</p>
           </div>
 
+          {removeError ? (
+            <p
+              role="alert"
+              className="rounded-lg border border-ember/40 bg-ember/10 px-3 py-2 text-[12.5px] text-ember"
+            >
+              {removeError}
+            </p>
+          ) : null}
+
           {/* Master shots upload block */}
           <section
             aria-labelledby={`${masterInputId}-heading`}
@@ -111,7 +106,7 @@ export default function QuerySourceView({
             onDrop={(event) => {
               event.preventDefault();
               setMasterDragging(false);
-              handleMasterFiles(event.dataTransfer.files);
+              onAddMasterShots(event.dataTransfer.files);
             }}
             className={[
               "rounded-xl border bg-panel p-5 transition",
@@ -127,8 +122,7 @@ export default function QuerySourceView({
                   Master shots
                 </h2>
                 <p className="mt-0.5 text-[12.5px] text-muted">
-                  One or more images (PNG, JPG, WebP, GIF, BMP, TIFF, AVIF). Drop files here or
-                  choose from disk.
+                  One or more images (PNG, JPG, WebP). Drop files here or choose from disk.
                 </p>
               </div>
 
@@ -143,7 +137,7 @@ export default function QuerySourceView({
                   multiple
                   accept={IMAGE_ACCEPT}
                   onChange={(event) => {
-                    handleMasterFiles(event.target.files);
+                    onAddMasterShots(event.target.files);
                     event.target.value = "";
                   }}
                   className="sr-only"
@@ -158,47 +152,78 @@ export default function QuerySourceView({
               </div>
             </div>
 
-            {masterError ? (
+            {masterUpload.active ? (
+              <p aria-live="polite" className="mt-3 text-[12.5px] text-amber-soft">
+                Uploading {masterUpload.done} of {masterUpload.total}
+              </p>
+            ) : null}
+
+            {masterRejectedMsg ? (
               <p
                 role="alert"
                 className="mt-3 rounded-lg border border-ember/40 bg-ember/10 px-3 py-2 text-[12.5px] text-ember"
               >
-                {masterError}
+                {masterRejectedMsg}
               </p>
+            ) : null}
+
+            {hasMasterFailed ? (
+              <div
+                role="alert"
+                className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-ember/40 bg-ember/10 px-3 py-2 text-[12.5px] text-ember"
+              >
+                <span>
+                  {masterUpload.failedFiles.length}{" "}
+                  {masterUpload.failedFiles.length === 1 ? "file" : "files"} failed to upload.{" "}
+                  {masterUpload.error}
+                </span>
+                <button
+                  type="button"
+                  disabled={masterUpload.active}
+                  onClick={onRetryMasterShots}
+                  className="shrink-0 rounded-md border border-ember/60 px-3 py-1 font-mono text-[10px] uppercase tracking-[0.14em] text-ivory transition hover:bg-ember/20 disabled:opacity-50"
+                >
+                  Retry
+                </button>
+              </div>
             ) : null}
 
             {session.masterShots.length > 0 ? (
               <ul className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5">
-                {session.masterShots.map((file) => (
-                  <li
-                    key={file.id}
-                    className="group relative overflow-hidden rounded-lg border border-line bg-ink"
-                  >
-                    <div className="aspect-[4/3] w-full overflow-hidden bg-raised">
-                      {file.url ? (
-                        <img
-                          src={file.url}
-                          alt={file.name}
-                          className="h-full w-full object-cover"
-                        />
-                      ) : null}
-                    </div>
-                    <p
-                      title={file.name}
-                      className="truncate px-2 py-1.5 text-[11px] text-muted"
+                {session.masterShots.map((file) => {
+                  const removing = removingIds.has(file.id);
+                  return (
+                    <li
+                      key={file.id}
+                      className="group relative overflow-hidden rounded-lg border border-line bg-ink"
                     >
-                      {file.name}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => onRemoveFile(file.id)}
-                      aria-label={`Remove ${file.name}`}
-                      className="absolute right-1.5 top-1.5 inline-flex h-6 w-6 items-center justify-center rounded-md border border-line bg-ink/90 text-ivory transition hover:border-ember hover:text-ember"
-                    >
-                      <CloseIcon />
-                    </button>
-                  </li>
-                ))}
+                      <div className="aspect-[4/3] w-full overflow-hidden bg-raised">
+                        {file.url ? (
+                          <img
+                            src={file.url}
+                            alt={file.name}
+                            className="h-full w-full object-cover"
+                          />
+                        ) : null}
+                      </div>
+                      <p
+                        title={file.name}
+                        className="truncate px-2 py-1.5 text-[11px] text-muted"
+                      >
+                        {file.name}
+                      </p>
+                      <button
+                        type="button"
+                        disabled={removing}
+                        onClick={() => onRemoveFile(file.id)}
+                        aria-label={`Remove ${file.name}`}
+                        className="absolute right-1.5 top-1.5 inline-flex h-6 w-6 items-center justify-center rounded-md border border-line bg-ink/90 text-ivory transition hover:border-ember hover:text-ember disabled:opacity-40"
+                      >
+                        <CloseIcon />
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             ) : null}
           </section>
@@ -218,7 +243,7 @@ export default function QuerySourceView({
             onDrop={(event) => {
               event.preventDefault();
               setSheetDragging(false);
-              handleSheetFiles(event.dataTransfer.files);
+              onSetShotSheet(event.dataTransfer.files);
             }}
             className={[
               "rounded-xl border bg-panel p-5 transition",
@@ -248,17 +273,22 @@ export default function QuerySourceView({
                   type="file"
                   accept={SHEET_ACCEPT}
                   onChange={(event) => {
-                    handleSheetFiles(event.target.files);
+                    onSetShotSheet(event.target.files);
                     event.target.value = "";
                   }}
                   className="sr-only"
                 />
                 <button
                   type="button"
+                  disabled={sheetUploading}
                   onClick={() => sheetInputRef.current?.click()}
-                  className="rounded-lg border border-line bg-raised px-4 py-2 font-mono text-[10px] uppercase tracking-[0.16em] text-ivory transition hover:border-amber/60 hover:text-amber"
+                  className="rounded-lg border border-line bg-raised px-4 py-2 font-mono text-[10px] uppercase tracking-[0.16em] text-ivory transition hover:border-amber/60 hover:text-amber disabled:opacity-50"
                 >
-                  {session.shotSheet ? "Replace file" : "Choose file"}
+                  {sheetUploading
+                    ? "Uploading..."
+                    : session.shotSheet
+                      ? "Replace file"
+                      : "Choose file"}
                 </button>
               </div>
             </div>
@@ -285,9 +315,10 @@ export default function QuerySourceView({
                 </div>
                 <button
                   type="button"
+                  disabled={removingIds.has(session.shotSheet.id)}
                   onClick={() => onRemoveFile(session.shotSheet.id)}
                   aria-label={`Remove ${session.shotSheet.name}`}
-                  className="shrink-0 rounded-md border border-line px-2.5 py-1 font-mono text-[9.5px] uppercase tracking-[0.14em] text-muted transition hover:border-ember hover:text-ember"
+                  className="shrink-0 rounded-md border border-line px-2.5 py-1 font-mono text-[9.5px] uppercase tracking-[0.14em] text-muted transition hover:border-ember hover:text-ember disabled:opacity-40"
                 >
                   Remove
                 </button>
