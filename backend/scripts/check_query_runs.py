@@ -57,7 +57,7 @@ def _install_fake_detector(*, entered=None, release=None):
     def prepare(data, **_kwargs):
         if data != PNG:
             return SimpleNamespace(status="failed", error="Image bytes could not be decoded.", image=None, geometry=None)
-        return SimpleNamespace(status="ok", error=None, image=np.zeros((20, 30, 3), dtype=np.uint8), geometry={"width": 30, "height": 20})
+        return SimpleNamespace(status="ok", error=None, image=np.zeros((20, 30, 3), dtype=np.uint8), geometry=lambda: {"width": 30, "height": 20})
 
     def detect(image, *, geometry=None):
         nonlocal calls
@@ -81,6 +81,24 @@ def _install_fake_detector(*, entered=None, release=None):
 
 def main() -> None:
     root = TEST_ROOT
+    original_database_url = os.environ.get("DATABASE_URL")
+    original_session_dir = os.environ.get("QUERY_SESSION_DIR")
+    fallback_dir = root / "fallback-files"
+    os.environ["DATABASE_URL"] = ""
+    os.environ["QUERY_SESSION_DIR"] = str(fallback_dir)
+    fallback_session_store = QuerySessionStore(fallback_dir)
+    fallback_run_store = QueryRunStore()
+    check("query runs and query sessions share the folder-derived database", fallback_run_store._url == fallback_session_store._url)
+    fallback_run_store.close()
+    fallback_session_store.close()
+    if original_database_url is None:
+        os.environ.pop("DATABASE_URL", None)
+    else:
+        os.environ["DATABASE_URL"] = original_database_url
+    if original_session_dir is None:
+        os.environ.pop("QUERY_SESSION_DIR", None)
+    else:
+        os.environ["QUERY_SESSION_DIR"] = original_session_dir
     session_store = QuerySessionStore(root / "files", db_path=root / "query.db")
     run_store = QueryRunStore(db_path=root / "query.db")
     session_routes.store = session_store

@@ -117,7 +117,7 @@ def main() -> None:
     check("another session cannot read this file", client.get(f"/api/query-sessions/{other_id}/files/{file_record['id']}").status_code == 404)
 
     sheet1 = client.put(f"/api/query-sessions/{session_id}/shot-sheet", files={"file": ("shots.csv", b"shot,description\n1,wide\n", "text/csv")})
-    old_sheet = sheet1.json()["session"]["shot_sheet"]
+    old_sheet = sheet1.json()["shot_sheet"]
     old_sheet_record = store.file(session_id, old_sheet["id"])
     old_sheet_path = store.file_path(old_sheet_record)
     sheet2 = client.put(f"/api/query-sessions/{session_id}/shot-sheet", files={"file": ("notes.md", b"stored only\n", "text/markdown")})

@@ -1,4 +1,5 @@
 import json
+import os
 import threading
 import uuid
 from dataclasses import dataclass
@@ -64,11 +65,13 @@ class ActiveQueryRunError(ValueError):
 
 class QueryRunStore:
     def __init__(self, db_path: Path | None = None):
-        self.db_path = Path(db_path) if db_path else None
+        self.db_path = Path(db_path) if db_path else Path(QUERY_SESSION_DIR).parent / "imgqa.db"
         if db_path:
             self._url = database.sqlite_url(self.db_path)
-        else:
+        elif os.getenv("DATABASE_URL", "").strip():
             self._url = DATABASE_URL
+        else:
+            self._url = database.sqlite_url(self.db_path)
         self._factory = database.make_session_factory(self._url)
         self._lock = threading.Lock()
 
