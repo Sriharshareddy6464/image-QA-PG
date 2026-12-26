@@ -233,7 +233,7 @@ function RedoPromptCard({
         </div>
         <textarea
           id={textareaId}
-          rows={3}
+          rows={5}
           value={textDraft}
           onChange={(event) => setTextDraft(event.target.value)}
           className="w-full resize-y rounded-lg border border-line bg-ink px-3.5 py-2.5 text-[13.5px] leading-relaxed text-ivory focus:border-amber/60 focus:outline-none"
