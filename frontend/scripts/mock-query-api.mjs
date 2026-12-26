@@ -36,6 +36,8 @@ const sessions = new Map();
 const fileBlobs = new Map(); // fileId -> { bytes: Buffer, mimeType: string, name: string }
 const runsBySession = new Map(); // sessionId -> run
 const runTimers = new Map(); // sessionId -> Timeout
+const redoPromptsBySession = new Map(); // sessionId -> [prompt]
+const redoCounterBySession = new Map(); // sessionId -> number
 
 // Optional test-control hooks for deterministic failure / rejection / run testing.
 let failNextUploads = 0;
@@ -45,10 +47,11 @@ let failNextListPaths = new Set();
 let failListPaths = new Set();
 let uploadRequestCounter = 0;
 let rejectFileNames = new Set();
-let runMode = "nulls"; // "nulls" | "verdicts"
+let runMode = "nulls"; // "nulls" | "verdicts" | "sorting"
 let runStepMs = 200;
 let failShotIndex = null; // 0-based shot index to mark failed
 let failLatestRunHttpStatus = null; // e.g. 502 with empty body
+let failNextResultPatches = 0;
 
 function nowIso() {
   return new Date().toISOString();
@@ -174,6 +177,29 @@ function buildResultForShot(session, shot, shotIdx) {
       not_detected,
       verdict,
       reason,
+    };
+  }
+
+  if (runMode === "sorting") {
+    const master = session.master_shots.length > 0 ? session.master_shots[0] : null;
+    const states = [
+      { sort_status: "sorted", master_id: master?.id ?? null },
+      { sort_status: "unsure", master_id: master?.id ?? null },
+      { sort_status: "no_match", master_id: null },
+    ];
+    const picked = states[shotIdx % states.length];
+    return {
+      file_id: shot.id,
+      status: "done",
+      error: "",
+      width: dims.width,
+      height: dims.height,
+      detections,
+      master_id: picked.master_id,
+      sort_status: picked.sort_status,
+      not_detected: null,
+      verdict: null,
+      reason: "",
     };
   }
 
@@ -363,6 +389,8 @@ const server = http.createServer(async (req, res) => {
       sessions.clear();
       fileBlobs.clear();
       runsBySession.clear();
+      redoPromptsBySession.clear();
+      redoCounterBySession.clear();
       failNextUploads = 0;
       failUploadStatus = 500;
       failUploadDetail = "Simulated upload failure.";
@@ -374,6 +402,7 @@ const server = http.createServer(async (req, res) => {
       runStepMs = 200;
       failShotIndex = null;
       failLatestRunHttpStatus = null;
+      failNextResultPatches = 0;
       sendJson(res, 200, { ok: true });
       return;
     }
@@ -386,13 +415,18 @@ const server = http.createServer(async (req, res) => {
       if (Array.isArray(cfg.rejectFileNames)) rejectFileNames = new Set(cfg.rejectFileNames);
       if (Array.isArray(cfg.failNextListPaths)) failNextListPaths = new Set(cfg.failNextListPaths);
       if (Array.isArray(cfg.failListPaths)) failListPaths = new Set(cfg.failListPaths);
-      if (cfg.runMode === "nulls" || cfg.runMode === "verdicts") runMode = cfg.runMode;
+      if (cfg.runMode === "nulls" || cfg.runMode === "verdicts" || cfg.runMode === "sorting") {
+        runMode = cfg.runMode;
+      }
       if (typeof cfg.runStepMs === "number") runStepMs = cfg.runStepMs;
       if (cfg.failShotIndex === null || typeof cfg.failShotIndex === "number") {
         failShotIndex = cfg.failShotIndex;
       }
       if (cfg.failLatestRunHttpStatus === null || typeof cfg.failLatestRunHttpStatus === "number") {
         failLatestRunHttpStatus = cfg.failLatestRunHttpStatus;
+      }
+      if (typeof cfg.failNextResultPatches === "number") {
+        failNextResultPatches = cfg.failNextResultPatches;
       }
       sendJson(res, 200, {
         failNextUploads,
@@ -405,6 +439,7 @@ const server = http.createServer(async (req, res) => {
         runStepMs,
         failShotIndex,
         failLatestRunHttpStatus,
+        failNextResultPatches,
       });
       return;
     }
@@ -584,6 +619,218 @@ const server = http.createServer(async (req, res) => {
         return;
       }
       sendJson(res, 200, latest);
+      return;
+    }
+
+    // PATCH /api/query-sessions/:id/runs/latest/results/:fileId
+    const resultPatchMatch = rest.match(/^runs\/latest\/results\/([^/]+)$/);
+    if (resultPatchMatch && req.method === "PATCH") {
+      const latest = runsBySession.get(sessionId);
+      if (!latest) {
+        sendError(res, 404, "No check run found for this session.");
+        return;
+      }
+      if (latest.status === "queued" || latest.status === "running") {
+        sendError(res, 409, "Cannot edit results while a check run is active.");
+        return;
+      }
+      if (failNextResultPatches > 0) {
+        failNextResultPatches -= 1;
+        sendError(res, 500, "Could not save verdict.");
+        return;
+      }
+      const fileId = decodeURIComponent(resultPatchMatch[1]);
+      const result = latest.results.find((r) => r.file_id === fileId);
+      if (!result) {
+        sendError(res, 404, "Shot result not found.");
+        return;
+      }
+      const body = await readJsonBody(req).catch(() => ({}));
+      if (Object.prototype.hasOwnProperty.call(body, "verdict")) {
+        const v = body.verdict;
+        if (v !== null && v !== "correct" && v !== "wrong" && v !== "redo") {
+          sendError(res, 422, "Invalid verdict.");
+          return;
+        }
+        result.verdict = v;
+      }
+      if (Object.prototype.hasOwnProperty.call(body, "reason")) {
+        result.reason = typeof body.reason === "string" ? body.reason : "";
+      }
+      if (Object.prototype.hasOwnProperty.call(body, "master_id")) {
+        result.master_id = body.master_id || null;
+        result.sort_status = result.master_id ? "sorted" : null;
+      }
+      session.updated_at = nowIso();
+      sendJson(res, 200, latest);
+      return;
+    }
+
+    // GET /api/query-sessions/:id/redo-prompts
+    if (rest === "redo-prompts" && req.method === "GET") {
+      const list = redoPromptsBySession.get(sessionId) ?? [];
+      sendJson(res, 200, { items: list });
+      return;
+    }
+
+    // POST /api/query-sessions/:id/redo-prompts
+    if (rest === "redo-prompts" && req.method === "POST") {
+      const body = await readJsonBody(req).catch(() => ({}));
+      const mode = body?.mode;
+      const fileIds = Array.isArray(body?.file_ids) ? body.file_ids : [];
+      const instruction = typeof body?.instruction === "string" ? body.instruction.trim() : "";
+
+      if (mode !== "individual" && mode !== "batch") {
+        sendError(res, 422, "Mode must be individual or batch.");
+        return;
+      }
+      if (fileIds.length === 0) {
+        sendError(res, 422, "Select at least one shot.");
+        return;
+      }
+
+      const latest = runsBySession.get(sessionId);
+      const resultByFile = new Map((latest?.results ?? []).map((r) => [r.file_id, r]));
+      const list = redoPromptsBySession.get(sessionId) ?? [];
+      redoPromptsBySession.set(sessionId, list);
+      let seq = redoCounterBySession.get(sessionId) ?? 1;
+
+      const makePrompt = (ids, masterId) => {
+        const code = `R-${String(seq).padStart(3, "0")}`;
+        seq += 1;
+        const shotNames = ids
+          .map((fid) => session.shots.find((s) => s.id === fid)?.name || fid)
+          .join(", ");
+        const ts = nowIso();
+        const text = instruction
+          ? `${instruction} (${shotNames})`
+          : `Regenerate ${shotNames} to match the master shot.`;
+        return {
+          id: `prompt-${randomUUID().slice(0, 8)}`,
+          code,
+          mode,
+          file_ids: ids,
+          master_id: masterId ?? null,
+          text,
+          created_at: ts,
+          updated_at: ts,
+          takes: [],
+        };
+      };
+
+      const created = [];
+      if (mode === "batch") {
+        if (fileIds.length < 2) {
+          sendError(res, 422, "Batch needs 2 or more shots with the same master.");
+          return;
+        }
+        const masters = fileIds.map((fid) => resultByFile.get(fid)?.master_id ?? null);
+        if (masters.some((m) => m === null)) {
+          sendError(res, 422, "Batch needs every ticked shot assigned to a master.");
+          return;
+        }
+        if (new Set(masters).size > 1) {
+          sendError(res, 422, "Batch needs all ticked shots to have the same master.");
+          return;
+        }
+        created.push(makePrompt(fileIds, masters[0]));
+      } else {
+        for (const fid of fileIds) {
+          created.push(makePrompt([fid], resultByFile.get(fid)?.master_id ?? null));
+        }
+      }
+
+      redoCounterBySession.set(sessionId, seq);
+      list.push(...created);
+      session.updated_at = nowIso();
+      sendJson(res, 201, { items: created });
+      return;
+    }
+
+    // PATCH / DELETE /api/query-sessions/:id/redo-prompts/:promptId
+    const promptMatch = rest.match(/^redo-prompts\/([^/]+)$/);
+    if (promptMatch) {
+      const promptId = decodeURIComponent(promptMatch[1]);
+      const list = redoPromptsBySession.get(sessionId) ?? [];
+      const idx = list.findIndex((p) => p.id === promptId);
+      if (idx === -1) {
+        sendError(res, 404, "Redo prompt not found.");
+        return;
+      }
+
+      if (req.method === "PATCH") {
+        const body = await readJsonBody(req).catch(() => ({}));
+        if (typeof body?.text !== "string") {
+          sendError(res, 422, "Text is required.");
+          return;
+        }
+        list[idx].text = body.text;
+        list[idx].updated_at = nowIso();
+        sendJson(res, 200, list[idx]);
+        return;
+      }
+
+      if (req.method === "DELETE") {
+        const [removedPrompt] = list.splice(idx, 1);
+        for (const t of removedPrompt.takes) fileBlobs.delete(t.id);
+        sendNoContent(res);
+        return;
+      }
+    }
+
+    // POST /api/query-sessions/:id/redo-prompts/:promptId/takes
+    const takeMatch = rest.match(/^redo-prompts\/([^/]+)\/takes$/);
+    if (takeMatch && req.method === "POST") {
+      const promptId = decodeURIComponent(takeMatch[1]);
+      const list = redoPromptsBySession.get(sessionId) ?? [];
+      const prompt = list.find((p) => p.id === promptId);
+      if (!prompt) {
+        sendError(res, 404, "Redo prompt not found.");
+        return;
+      }
+
+      if (failNextUploads > 0) {
+        failNextUploads -= 1;
+        sendError(res, failUploadStatus, failUploadDetail);
+        return;
+      }
+
+      const form = await readFormData(req);
+      const files = form
+        .getAll("files")
+        .filter((entry) => entry && typeof entry.arrayBuffer === "function");
+
+      const added = [];
+      const rejected = [];
+      let nextTakeNumber =
+        prompt.takes.reduce((max, t) => Math.max(max, t.take ?? 1), 1) + 1;
+
+      for (const file of files) {
+        const check = validateImage(file);
+        if (!check.valid) {
+          rejected.push({ name: file.name || "file", reason: check.reason });
+          continue;
+        }
+        const bytes = Buffer.from(await file.arrayBuffer());
+        const fileId = `take-${randomUUID().slice(0, 8)}`;
+        const mimeType = inferMime(file);
+        const takeEntry = {
+          take: nextTakeNumber,
+          id: fileId,
+          name: file.name,
+          size_bytes: bytes.length,
+          mime_type: mimeType,
+          created_at: nowIso(),
+          url: makeFileUrl(sessionId, fileId),
+        };
+        nextTakeNumber += 1;
+        fileBlobs.set(fileId, { bytes, mimeType, name: file.name });
+        prompt.takes.push(takeEntry);
+        added.push(takeEntry);
+      }
+
+      prompt.updated_at = nowIso();
+      sendJson(res, 200, { prompt, added, rejected });
       return;
     }
 
