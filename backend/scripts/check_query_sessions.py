@@ -90,6 +90,16 @@ def main() -> None:
         f"/api/query-sessions/{session_id}/shots", files=[("files", (r"..\outside.png", PNG, "image/png"))]
     ).json()["added"][0]["name"] == "outside.png")
 
+    large_session = client.post("/api/query-sessions", json={"title": "Large image"}).json()
+    noise = np.random.default_rng(7).integers(0, 256, size=(2300, 2300, 3), dtype=np.uint8)
+    large_png = cv2.imencode(".png", noise)[1].tobytes()
+    large_response = client.post(
+        f"/api/query-sessions/{large_session['id']}/shots",
+        files=[("files", ("over-ten-megabytes.png", large_png, "image/png"))],
+    )
+    check("query upload accepts a valid image above ten MB and below 25 MB", 10 * 1024 * 1024 < len(large_png) < 25 * 1024 * 1024 and large_response.status_code == 200 and len(large_response.json()["added"]) == 1)
+    client.delete(f"/api/query-sessions/{large_session['id']}")
+
     shot_upload = client.post(
         f"/api/query-sessions/{session_id}/shots",
         files=[("files", (f"shot-{index}.png", PNG, "image/png")) for index in range(50)],
