@@ -295,3 +295,18 @@ export async function removeFile(sessionId, fileId) {
     session: normalizeSession(data),
   };
 }
+
+export async function startRun(sessionId, { note } = {}) {
+  const body =
+    typeof note === "string" && note.trim().length > 0
+      ? { note: note.trim() }
+      : {};
+  return request(`/${encodeURIComponent(sessionId)}/runs`, {
+    method: "POST",
+    ...jsonBody(body),
+  });
+}
+
+export async function getLatestRun(sessionId) {
+  return request(`/${encodeURIComponent(sessionId)}/runs/latest`);
+}
