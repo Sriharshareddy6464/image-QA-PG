@@ -1,34 +1,16 @@
-export const IMAGE_EXTENSIONS = [
-  ".png",
-  ".jpg",
-  ".jpeg",
-  ".webp",
-  ".gif",
-  ".bmp",
-  ".tif",
-  ".tiff",
-  ".avif",
-];
+export const IMAGE_EXTENSIONS = [".png", ".jpg", ".jpeg", ".webp"];
 
 export const IMAGE_MIME_TYPES = new Set([
   "image/png",
   "image/jpeg",
   "image/jpg",
   "image/webp",
-  "image/gif",
-  "image/bmp",
-  "image/tiff",
-  "image/avif",
 ]);
 
 export const IMAGE_ACCEPT = [
   "image/png",
   "image/jpeg",
   "image/webp",
-  "image/gif",
-  "image/bmp",
-  "image/tiff",
-  "image/avif",
   ...IMAGE_EXTENSIONS,
 ].join(",");
 
@@ -58,7 +40,7 @@ export function validateImageFile(file) {
   const hasValidExt = IMAGE_EXTENSIONS.includes(ext);
   const hasValidMime = IMAGE_MIME_TYPES.has(mime);
 
-  if (hasValidExt && (!mime || hasValidMime || mime.startsWith("image/"))) {
+  if (hasValidExt && (!mime || hasValidMime)) {
     return { valid: true };
   }
   if (!ext && hasValidMime) {
@@ -67,7 +49,7 @@ export function validateImageFile(file) {
 
   return {
     valid: false,
-    reason: "Unsupported file type. Use PNG, JPG, WebP, GIF, BMP, TIFF, or AVIF images.",
+    reason: "Unsupported file type. Use PNG, JPG, or WebP images.",
   };
 }
 

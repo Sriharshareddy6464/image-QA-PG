@@ -1,209 +1,239 @@
-import { validateImageFile, validateSheetFile } from "../features/query/fileValidation";
+import {
+  validateImageFile,
+  validateSheetFile,
+} from "../features/query/fileValidation";
 
-export const IS_SAMPLE_DATA = true;
+const API_BASE = import.meta.env.VITE_API_BASE ?? "";
+const PREFIX = "/api/query-sessions";
+export const UPLOAD_GROUP_SIZE = 4;
 
-let nextCounter = 1;
-const listeners = new Set();
-
-function makeId(prefix) {
-  const value = `${prefix}-${Date.now().toString(36)}-${nextCounter}`;
-  nextCounter += 1;
-  return value;
+function resolveUrl(url) {
+  if (!url) return "";
+  if (/^https?:\/\//i.test(url)) return url;
+  return `${API_BASE}${url}`;
 }
 
-function nowIso() {
-  return new Date().toISOString();
-}
-
-function cloneFile(file) {
-  return file ? { ...file } : null;
-}
-
-function cloneSession(session) {
+function normalizeFile(raw) {
+  if (!raw) return null;
   return {
-    ...session,
-    masterShots: session.masterShots.map(cloneFile),
-    shotSheet: cloneFile(session.shotSheet),
-    shots: session.shots.map(cloneFile),
+    id: raw.id,
+    name: raw.name,
+    kind: raw.kind,
+    size: raw.size_bytes,
+    mimeType: raw.mime_type || "",
+    createdAt: raw.created_at,
+    url: resolveUrl(raw.url),
   };
 }
 
-function revokeObjectUrl(file) {
-  if (file?.url && typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
-    try {
-      URL.revokeObjectURL(file.url);
-    } catch {
-      // Ignore already-revoked or invalid URLs
-    }
-  }
-}
-
-function createPreviewUrl(file) {
-  if (typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
-    return URL.createObjectURL(file);
-  }
-  return "";
-}
-
-function notify() {
-  listeners.forEach((listener) => listener());
-}
-
-function minutesAgoIso(minutes) {
-  return new Date(Date.now() - minutes * 60 * 1000).toISOString();
-}
-
-// Initial in-memory sample sessions (fewer than 8 so remaining dashboard blocks stay empty and quiet).
-const sessions = new Map([
-  [
-    "q-sample-1",
-    {
-      id: "q-sample-1",
-      type: "query",
-      title: "Rooftop chase continuity",
-      createdAt: minutesAgoIso(180),
-      updatedAt: minutesAgoIso(45),
-      masterShots: [],
-      shotSheet: null,
-      shots: [],
-    },
-  ],
-  [
-    "b-sample-1",
-    {
-      id: "b-sample-1",
-      type: "batch",
-      title: "Harbor night sequence",
-      createdAt: minutesAgoIso(1500),
-      updatedAt: minutesAgoIso(320),
-      masterShots: [],
-      shotSheet: null,
-      shots: [],
-    },
-  ],
-  [
-    "p-sample-1",
-    {
-      id: "p-sample-1",
-      type: "project",
-      title: "Winter harbour film",
-      createdAt: minutesAgoIso(4200),
-      updatedAt: minutesAgoIso(1600),
-      masterShots: [],
-      shotSheet: null,
-      shots: [],
-    },
-  ],
-]);
-
-export function subscribe(listener) {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
-
-export function listSessions() {
-  return Array.from(sessions.values())
-    .sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt))
-    .map(cloneSession);
-}
-
-export function getSession(sessionId) {
-  const session = sessions.get(sessionId);
-  return session ? cloneSession(session) : null;
-}
-
-export function createSession({ type = "query", title } = {}) {
-  const id = makeId(type === "batch" ? "b" : type === "project" ? "p" : "q");
-  const defaultTitle =
-    type === "batch"
-      ? "Untitled batch session"
-      : type === "project"
-        ? "Untitled project session"
-        : "Untitled query session";
-  const timestamp = nowIso();
-  const session = {
-    id,
-    type,
-    title: typeof title === "string" && title.trim() ? title.trim() : defaultTitle,
-    createdAt: timestamp,
-    updatedAt: timestamp,
-    masterShots: [],
-    shotSheet: null,
-    shots: [],
+function normalizeSession(raw) {
+  if (!raw) return null;
+  return {
+    id: raw.id,
+    title: raw.title,
+    createdAt: raw.created_at,
+    updatedAt: raw.updated_at,
+    masterShots: Array.isArray(raw.master_shots)
+      ? raw.master_shots.map(normalizeFile)
+      : [],
+    shotSheet: raw.shot_sheet ? normalizeFile(raw.shot_sheet) : null,
+    shots: Array.isArray(raw.shots) ? raw.shots.map(normalizeFile) : [],
   };
-  sessions.set(id, session);
-  notify();
-  return cloneSession(session);
 }
 
-export function renameSession(sessionId, newTitle) {
-  const session = sessions.get(sessionId);
-  if (!session) {
-    throw new Error("Session not found.");
+function normalizeSessionSummary(raw) {
+  return {
+    id: raw.id,
+    title: raw.title,
+    createdAt: raw.created_at,
+    updatedAt: raw.updated_at,
+    masterCount: raw.master_count ?? 0,
+    shotCount: raw.shot_count ?? 0,
+  };
+}
+
+async function request(path, options) {
+  let response;
+  try {
+    response = await fetch(`${API_BASE}${PREFIX}${path}`, options);
+  } catch {
+    throw new Error(
+      "Cannot reach the IMG QA API. Make sure the backend is running on port 8000.",
+    );
   }
+
+  if (response.status === 204) return null;
+
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    const detail = data?.detail;
+    const error = new Error(
+      typeof detail === "string"
+        ? detail
+        : `Request failed with status ${response.status}.`,
+    );
+    error.status = response.status;
+    throw error;
+  }
+  return data;
+}
+
+function jsonBody(value) {
+  return {
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(value),
+  };
+}
+
+export function fileUrl(sessionId, fileId) {
+  return `${API_BASE}${PREFIX}/${encodeURIComponent(sessionId)}/files/${encodeURIComponent(fileId)}`;
+}
+
+export async function listSessions({ limit = 50, offset = 0 } = {}) {
+  const data = await request(`?limit=${limit}&offset=${offset}`);
+  const items = Array.isArray(data?.items)
+    ? data.items.map(normalizeSessionSummary)
+    : [];
+  return {
+    items,
+    total: typeof data?.total === "number" ? data.total : items.length,
+  };
+}
+
+export async function getSession(sessionId) {
+  const data = await request(`/${encodeURIComponent(sessionId)}`);
+  return normalizeSession(data);
+}
+
+export async function createSession({ title } = {}) {
+  const body =
+    typeof title === "string" && title.trim() ? { title: title.trim() } : {};
+  const data = await request("", {
+    method: "POST",
+    ...jsonBody(body),
+  });
+  return normalizeSession(data);
+}
+
+export async function renameSession(sessionId, newTitle) {
   const trimmed = typeof newTitle === "string" ? newTitle.trim() : "";
   if (!trimmed) {
-    throw new Error("Title cannot be empty.");
+    const error = new Error("Title cannot be empty.");
+    error.status = 422;
+    throw error;
   }
-  session.title = trimmed;
-  session.updatedAt = nowIso();
-  notify();
-  return cloneSession(session);
+  const data = await request(`/${encodeURIComponent(sessionId)}`, {
+    method: "PATCH",
+    ...jsonBody({ title: trimmed }),
+  });
+  return normalizeSession(data);
 }
 
-function appendImageFiles(sessionId, files, targetKey) {
-  const session = sessions.get(sessionId);
-  if (!session) {
-    throw new Error("Session not found.");
+export async function deleteSession(sessionId) {
+  return request(`/${encodeURIComponent(sessionId)}`, { method: "DELETE" });
+}
+
+function chunkFiles(files, size) {
+  const groups = [];
+  for (let i = 0; i < files.length; i += size) {
+    groups.push(files.slice(i, i + size));
   }
+  return groups;
+}
+
+async function uploadImageGroups(sessionId, files, endpoint, { onGroupDone } = {}) {
   const list = Array.from(files || []);
-  const added = [];
+  const validFiles = [];
   const rejected = [];
 
   for (const file of list) {
     const check = validateImageFile(file);
     if (!check.valid) {
       rejected.push({ name: file?.name || "file", reason: check.reason });
-      continue;
+    } else {
+      validFiles.push(file);
     }
-    const entry = {
-      id: makeId(targetKey === "masterShots" ? "m" : "s"),
-      name: file.name,
-      size: file.size,
-      type: file.type || "",
-      url: createPreviewUrl(file),
-      addedAt: nowIso(),
-    };
-    session[targetKey].push(entry);
-    added.push(cloneFile(entry));
   }
 
-  if (added.length > 0) {
-    session.updatedAt = nowIso();
-    notify();
+  const groups = chunkFiles(validFiles, UPLOAD_GROUP_SIZE);
+  const added = [];
+  const failedFiles = [];
+  let latestSession = null;
+  let lastError = "";
+  let processed = 0;
+
+  for (const group of groups) {
+    const form = new FormData();
+    for (const file of group) {
+      form.append("files", file);
+    }
+
+    try {
+      const data = await request(`/${encodeURIComponent(sessionId)}/${endpoint}`, {
+        method: "POST",
+        body: form,
+      });
+      const session = normalizeSession(data?.session);
+      const groupAdded = Array.isArray(data?.added)
+        ? data.added.map(normalizeFile)
+        : [];
+      const groupRejected = Array.isArray(data?.rejected) ? data.rejected : [];
+
+      latestSession = session;
+      added.push(...groupAdded);
+      rejected.push(...groupRejected);
+      processed += group.length;
+
+      if (onGroupDone) {
+        onGroupDone({
+          session,
+          added: groupAdded,
+          rejected: groupRejected,
+          failed: [],
+          processed,
+          total: validFiles.length,
+          error: "",
+        });
+      }
+    } catch (err) {
+      const message = err?.message || "Upload failed.";
+      lastError = message;
+      failedFiles.push(...group);
+      processed += group.length;
+
+      if (onGroupDone) {
+        onGroupDone({
+          session: latestSession,
+          added: [],
+          rejected: [],
+          failed: group,
+          processed,
+          total: validFiles.length,
+          error: message,
+        });
+      }
+    }
   }
 
   return {
-    session: cloneSession(session),
+    session: latestSession,
     added,
     rejected,
+    failedFiles,
+    error: lastError,
+    totalValid: validFiles.length,
   };
 }
 
-export function addMasterShots(sessionId, files) {
-  return appendImageFiles(sessionId, files, "masterShots");
+export async function addMasterShots(sessionId, files, options) {
+  return uploadImageGroups(sessionId, files, "master-shots", options);
 }
 
-export function addShots(sessionId, files) {
-  return appendImageFiles(sessionId, files, "shots");
+export async function addShots(sessionId, files, options) {
+  return uploadImageGroups(sessionId, files, "shots", options);
 }
 
-export function setShotSheet(sessionId, fileOrList) {
-  const session = sessions.get(sessionId);
-  if (!session) {
-    throw new Error("Session not found.");
-  }
-
+export async function setShotSheet(sessionId, fileOrList) {
   const list =
     fileOrList == null
       ? []
@@ -212,17 +242,13 @@ export function setShotSheet(sessionId, fileOrList) {
         : [fileOrList];
 
   if (list.length === 0) {
-    return {
-      session: cloneSession(session),
-      sheet: cloneFile(session.shotSheet),
-      rejected: [],
-    };
+    return { session: null, sheet: null, rejected: [] };
   }
 
   if (list.length > 1) {
     return {
-      session: cloneSession(session),
-      sheet: cloneFile(session.shotSheet),
+      session: null,
+      sheet: null,
       rejected: [
         {
           name: list.map((item) => item?.name || "file").join(", "),
@@ -236,69 +262,33 @@ export function setShotSheet(sessionId, fileOrList) {
   const check = validateSheetFile(file);
   if (!check.valid) {
     return {
-      session: cloneSession(session),
-      sheet: cloneFile(session.shotSheet),
+      session: null,
+      sheet: null,
       rejected: [{ name: file?.name || "file", reason: check.reason }],
     };
   }
 
-  if (session.shotSheet) {
-    revokeObjectUrl(session.shotSheet);
-  }
+  const form = new FormData();
+  form.append("file", file);
 
-  const entry = {
-    id: makeId("sheet"),
-    name: file.name,
-    size: file.size,
-    type: file.type || "",
-    url: "",
-    addedAt: nowIso(),
-  };
-
-  session.shotSheet = entry;
-  session.updatedAt = nowIso();
-  notify();
-
+  const data = await request(`/${encodeURIComponent(sessionId)}/shot-sheet`, {
+    method: "PUT",
+    body: form,
+  });
+  const session = normalizeSession(data);
   return {
-    session: cloneSession(session),
-    sheet: cloneFile(entry),
+    session,
+    sheet: session?.shotSheet ?? null,
     rejected: [],
   };
 }
 
-export function removeFile(sessionId, fileId) {
-  const session = sessions.get(sessionId);
-  if (!session) {
-    throw new Error("Session not found.");
-  }
-
-  let removed = null;
-
-  const masterIndex = session.masterShots.findIndex((item) => item.id === fileId);
-  if (masterIndex !== -1) {
-    [removed] = session.masterShots.splice(masterIndex, 1);
-  }
-
-  if (!removed) {
-    const shotIndex = session.shots.findIndex((item) => item.id === fileId);
-    if (shotIndex !== -1) {
-      [removed] = session.shots.splice(shotIndex, 1);
-    }
-  }
-
-  if (!removed && session.shotSheet && session.shotSheet.id === fileId) {
-    removed = session.shotSheet;
-    session.shotSheet = null;
-  }
-
-  if (removed) {
-    revokeObjectUrl(removed);
-    session.updatedAt = nowIso();
-    notify();
-  }
-
+export async function removeFile(sessionId, fileId) {
+  const data = await request(
+    `/${encodeURIComponent(sessionId)}/files/${encodeURIComponent(fileId)}`,
+    { method: "DELETE" },
+  );
   return {
-    session: cloneSession(session),
-    removed: cloneFile(removed),
+    session: normalizeSession(data),
   };
 }
