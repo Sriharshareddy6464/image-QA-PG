@@ -12,7 +12,7 @@ from fastapi import UploadFile
 from sqlalchemy import delete, func, select
 
 from app.config import DATABASE_URL, MAX_DOCUMENT_BYTES, QUERY_MAX_IMAGE_BYTES
-from app.models import QuerySessionFileRow, QuerySessionRow
+from app.models import QueryRunResultRow, QueryRunRow, QuerySessionFileRow, QuerySessionRow
 from app.services import database
 
 DEFAULT_TITLE = "Untitled query session"
@@ -403,6 +403,20 @@ class QuerySessionStore:
                 moved = True
             try:
                 with self._factory.begin() as session:
+                    active_results = session.execute(
+                        select(QueryRunResultRow, QueryRunRow)
+                        .join(QueryRunRow, QueryRunRow.id == QueryRunResultRow.run_id)
+                        .where(
+                            QueryRunRow.session_id == session_id,
+                            QueryRunRow.status.in_(("queued", "running")),
+                            QueryRunResultRow.file_id == file_id,
+                        )
+                    ).all()
+                    for result_row, run_row in active_results:
+                        run_row.total = max(0, run_row.total - 1)
+                        if result_row.status != "waiting":
+                            run_row.done = max(0, run_row.done - 1)
+                        session.delete(result_row)
                     result = session.execute(
                         delete(QuerySessionFileRow).where(
                             QuerySessionFileRow.query_session_id == session_id,
