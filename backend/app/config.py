@@ -8,6 +8,7 @@ load_dotenv(BACKEND_DIR / ".env")
 
 ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
+QUERY_MAX_IMAGE_BYTES = 25 * 1024 * 1024
 MIN_PROMPT_CHARS = 10
 MAX_PROMPT_CHARS = 8000
 ALLOWED_ORIGINS = (
@@ -27,6 +28,7 @@ DATA_DIR = BACKEND_DIR / ".data"
 SESSION_DIR = DATA_DIR / "sessions"
 PROJECT_DIR = DATA_DIR / "projects"
 BATCH_DIR = DATA_DIR / "batches"
+QUERY_SESSION_DIR = Path(os.getenv("QUERY_SESSION_DIR", str(DATA_DIR / "query-sessions")))
 
 _EXPLICIT_DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 DATABASE_URL = _EXPLICIT_DATABASE_URL or (

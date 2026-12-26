@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from sqlalchemy import Float, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import Float, ForeignKey, Index, Integer, String, Text, text as sa_text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.services.database import Base
@@ -123,6 +123,100 @@ class ProjectMessageRow(Base):
     created_at: Mapped[str] = mapped_column(String(40), nullable=False)
 
     project: Mapped[ProjectRow] = relationship(back_populates="messages", passive_deletes=True)
+
+
+class QuerySessionRow(Base):
+    __tablename__ = "query_sessions"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    created_at: Mapped[str] = mapped_column(String(40), nullable=False)
+    updated_at: Mapped[str] = mapped_column(String(40), nullable=False)
+
+    files: Mapped[list[QuerySessionFileRow]] = relationship(
+        back_populates="query_session",
+        passive_deletes=True,
+        order_by="QuerySessionFileRow.seq",
+        cascade="all, delete-orphan",
+    )
+
+
+class QuerySessionFileRow(Base):
+    __tablename__ = "query_session_files"
+    __table_args__ = (
+        Index("idx_query_session_files_session_kind", "query_session_id", "kind", "seq"),
+    )
+
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    query_session_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("query_sessions.id", ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    storage_key: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)
+    mime_type: Mapped[str] = mapped_column(String(128), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[str] = mapped_column(String(40), nullable=False)
+
+    query_session: Mapped[QuerySessionRow] = relationship(
+        back_populates="files", passive_deletes=True
+    )
+
+
+class QueryRunRow(Base):
+    __tablename__ = "query_runs"
+    __table_args__ = (
+        Index(
+            "uq_query_runs_active_session",
+            "session_id",
+            unique=True,
+            sqlite_where=sa_text("status IN ('queued', 'running')"),
+            postgresql_where=sa_text("status IN ('queued', 'running')"),
+        ),
+        Index("idx_query_runs_session_created", "session_id", "created_at"),
+    )
+
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    session_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("query_sessions.id", ondelete="CASCADE"), nullable=False
+    )
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    total: Mapped[int] = mapped_column(Integer, nullable=False)
+    done: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[str] = mapped_column(String(40), nullable=False)
+    finished_at: Mapped[str | None] = mapped_column(String(40), nullable=True)
+
+    results: Mapped[list[QueryRunResultRow]] = relationship(
+        back_populates="run",
+        passive_deletes=True,
+        order_by="QueryRunResultRow.seq",
+        cascade="all, delete-orphan",
+    )
+
+
+class QueryRunResultRow(Base):
+    __tablename__ = "query_run_results"
+    __table_args__ = (Index("idx_query_run_results_run", "run_id", "seq"),)
+
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    run_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("query_runs.id", ondelete="CASCADE"), nullable=False
+    )
+    file_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="waiting")
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    width: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    height: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    detections_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    master_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    sort_status: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    run: Mapped[QueryRunRow] = relationship(back_populates="results", passive_deletes=True)
 
 
 class BatchRow(Base):
