@@ -53,6 +53,8 @@ export default function App() {
       return <Workspace mode="querySource" sessionId={route.params.sessionId} />;
     case "queryFiles":
       return <Workspace mode="queryFiles" sessionId={route.params.sessionId} />;
+    case "queryCheck":
+      return <Workspace mode="queryCheck" sessionId={route.params.sessionId} />;
     case "session":
       return <SessionDetail key={route.params.sessionId} sessionId={route.params.sessionId} />;
     case "project":

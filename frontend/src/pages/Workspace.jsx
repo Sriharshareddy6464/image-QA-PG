@@ -4,11 +4,13 @@ import {
   validateImageFile,
   validateSheetFile,
 } from "../features/query/fileValidation";
+import QueryCheckView from "../features/query/QueryCheckView";
 import QueryFilesView from "../features/query/QueryFilesView";
 import QuerySourceView from "../features/query/QuerySourceView";
 import WorkspaceShell from "../features/query/WorkspaceShell";
 import {
   navigate,
+  queryCheckRoute,
   queryFilesRoute,
   querySourceRoute,
   replaceRoute,
@@ -18,11 +20,15 @@ import {
   addMasterShots,
   addShots,
   createSession,
+  getLatestRun,
   getSession,
   removeFile,
   renameSession,
   setShotSheet,
+  startRun,
 } from "../services/queryStore";
+
+const RUN_POLL_INTERVAL_MS = 1500;
 
 function makeDraftSession() {
   return {
@@ -52,7 +58,9 @@ export default function Workspace({ mode, sessionId = null }) {
     mode === "queryDraft" ? makeDraftSession() : null,
   );
   const [loadStatus, setLoadStatus] = useState(() =>
-    mode === "querySource" || mode === "queryFiles" ? "loading" : "ready",
+    mode === "querySource" || mode === "queryFiles" || mode === "queryCheck"
+      ? "loading"
+      : "ready",
   );
   const [loadError, setLoadError] = useState("");
   const [loadNotFound, setLoadNotFound] = useState(false);
@@ -64,12 +72,19 @@ export default function Workspace({ mode, sessionId = null }) {
   const [removeError, setRemoveError] = useState("");
   const [removingIds, setRemovingIds] = useState(() => new Set());
 
+  const [startingRun, setStartingRun] = useState(false);
+  const [startRunError, setStartRunError] = useState("");
+  const [run, setRun] = useState(null);
+  const [runStatus, setRunStatus] = useState("idle"); // idle | loading | ready | none | error
+  const [runError, setRunError] = useState("");
+
   const activeSessionIdRef = useRef(sessionId);
   const creatingPromiseRef = useRef(null);
   const mutationQueueRef = useRef(Promise.resolve());
   const sessionRef = useRef(session);
   const masterInFlightCountRef = useRef(0);
   const shotInFlightCountRef = useRef(0);
+  const seededRunRef = useRef(null);
 
   useEffect(() => {
     sessionRef.current = session;
@@ -114,14 +129,14 @@ export default function Workspace({ mode, sessionId = null }) {
       return;
     }
 
-    if (mode !== "querySource" && mode !== "queryFiles") {
+    if (mode !== "querySource" && mode !== "queryFiles" && mode !== "queryCheck") {
       setLoadStatus("ready");
       setLoadError("");
       setLoadNotFound(false);
       return;
     }
 
-    // Skip redundant fetch if we just lazily created this exact session.
+    // Skip redundant fetch if we just lazily created or already have this exact session loaded.
     if (sessionRef.current && sessionRef.current.id === sessionId) {
       setLoadStatus("ready");
       setLoadError("");
@@ -133,9 +148,69 @@ export default function Workspace({ mode, sessionId = null }) {
     setShotUpload(emptyUploadState());
     setSheetError("");
     setRemoveError("");
+    setStartRunError("");
     setRemovingIds(new Set());
     fetchSession(sessionId);
   }, [mode, sessionId, fetchSession]);
+
+  const fetchLatestRun = useCallback(async (id, { silent = false } = {}) => {
+    if (!silent) {
+      setRunStatus("loading");
+      setRunError("");
+    }
+    try {
+      const latest = await getLatestRun(id);
+      if (activeSessionIdRef.current !== id) return null;
+      setRun(latest);
+      setRunStatus("ready");
+      setRunError("");
+      return latest;
+    } catch (err) {
+      if (activeSessionIdRef.current !== id) return null;
+      if (err?.status === 404) {
+        setRun(null);
+        setRunStatus("none");
+        setRunError("");
+        return null;
+      }
+      setRunError(err?.message || "Cannot reach the IMG QA backend. Try again.");
+      if (!silent) {
+        setRunStatus("error");
+      }
+      return undefined;
+    }
+  }, []);
+
+  // Load latest run when entering or reloading Screen 5.
+  useEffect(() => {
+    if (mode !== "queryCheck" || !sessionId) {
+      return;
+    }
+    if (seededRunRef.current && seededRunRef.current.session_id === sessionId) {
+      const seeded = seededRunRef.current;
+      seededRunRef.current = null;
+      setRun(seeded);
+      setRunStatus("ready");
+      setRunError("");
+      return;
+    }
+    fetchLatestRun(sessionId);
+  }, [mode, sessionId, fetchLatestRun]);
+
+  // Poll latest run every 1.5s only while queued or running; stop on leave or completion.
+  useEffect(() => {
+    if (mode !== "queryCheck" || !sessionId) return undefined;
+    const isActive = run?.status === "queued" || run?.status === "running";
+    if (!isActive) return undefined;
+
+    const timer = window.setInterval(() => {
+      fetchLatestRun(sessionId, { silent: true });
+    }, RUN_POLL_INTERVAL_MS);
+
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, [mode, sessionId, run?.status, fetchLatestRun]);
 
   function enqueueMutation(task) {
     const next = mutationQueueRef.current.then(task, task);
@@ -352,8 +427,30 @@ export default function Workspace({ mode, sessionId = null }) {
     });
   }
 
+  async function handleStartCheck(note) {
+    const targetId = sessionRef.current?.id || activeSessionIdRef.current;
+    if (!targetId || startingRun) return;
+    setStartingRun(true);
+    setStartRunError("");
+    try {
+      const createdRun = await startRun(targetId, { note });
+      seededRunRef.current = createdRun;
+      setRun(createdRun);
+      setRunStatus("ready");
+      setRunError("");
+      navigate(queryCheckRoute(targetId));
+    } catch (err) {
+      setStartRunError(err?.message || "Could not start check.");
+    } finally {
+      setStartingRun(false);
+    }
+  }
+
   const activeItem =
-    mode === "queryDraft" || mode === "querySource" || mode === "queryFiles"
+    mode === "queryDraft" ||
+    mode === "querySource" ||
+    mode === "queryFiles" ||
+    mode === "queryCheck"
       ? "query"
       : mode === "batch"
         ? "batch"
@@ -363,7 +460,14 @@ export default function Workspace({ mode, sessionId = null }) {
 
   function handleSelectItem(key) {
     if (key === "query") {
-      if (mode === "queryDraft" || mode === "querySource" || mode === "queryFiles") return;
+      if (
+        mode === "queryDraft" ||
+        mode === "querySource" ||
+        mode === "queryFiles" ||
+        mode === "queryCheck"
+      ) {
+        return;
+      }
       navigate(ROUTES.workspaceQuery);
       return;
     }
@@ -463,11 +567,27 @@ export default function Workspace({ mode, sessionId = null }) {
         shotUpload={shotUpload}
         removeError={removeError}
         removingIds={removingIds}
+        startingRun={startingRun}
+        startRunError={startRunError}
         onRename={handleRename}
         onBackToSource={() => navigate(querySourceRoute(session.id))}
         onAddShots={handleAddShots}
         onRetryShots={handleRetryShots}
         onRemoveFile={handleRemoveFile}
+        onStartCheck={handleStartCheck}
+      />
+    );
+  } else if (mode === "queryCheck") {
+    content = (
+      <QueryCheckView
+        key={session.id}
+        session={session}
+        run={run}
+        runStatus={runStatus}
+        runError={runError}
+        onRetryLoad={() => fetchLatestRun(session.id)}
+        onRename={handleRename}
+        onBackToFiles={() => navigate(queryFilesRoute(session.id))}
       />
     );
   }

@@ -100,7 +100,7 @@ export default function WorkspaceShell({ activeItem = null, onSelectItem, childr
   const [collapsed, setCollapsed] = useState(false);
 
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="flex h-screen flex-col overflow-hidden">
       <header className="shrink-0 border-b border-line/70">
         <div className="flex h-14 items-center justify-between gap-4 px-5">
           <div className="flex min-w-0 items-center gap-4">

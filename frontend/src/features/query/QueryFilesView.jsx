@@ -37,11 +37,14 @@ export default function QueryFilesView({
   shotUpload,
   removeError,
   removingIds,
+  startingRun,
+  startRunError,
   onRename,
   onBackToSource,
   onAddShots,
   onRetryShots,
   onRemoveFile,
+  onStartCheck,
 }) {
   const uploadInputId = useId();
   const chatInputId = useId();
@@ -49,16 +52,15 @@ export default function QueryFilesView({
 
   const [dragging, setDragging] = useState(false);
   const [chatText, setChatText] = useState("");
-  const [chatNote, setChatNote] = useState("");
 
   const rejectedMsg = formatRejectedMessage(shotUpload.rejected, "image");
   const hasFailed = shotUpload.failedFiles.length > 0;
+  const canStartCheck = session.shots.length > 0 && !startingRun;
 
   function handleChatSubmit(event) {
     event.preventDefault();
-    if (!chatText.trim()) return;
-    setChatNote("Checking is not connected yet.");
-    setChatText("");
+    if (!canStartCheck) return;
+    onStartCheck(chatText);
   }
 
   return (
@@ -97,7 +99,7 @@ export default function QueryFilesView({
       </div>
 
       {/* Three vertical bands */}
-      <div className="flex min-h-0 flex-1 flex-col justify-between gap-6 px-8 py-6">
+      <div className="flex min-h-0 flex-1 flex-col justify-between gap-6 overflow-y-auto px-8 py-6">
         {/* Top third: Files to check strip */}
         <section
           aria-labelledby="files-to-check-heading"
@@ -270,33 +272,34 @@ export default function QueryFilesView({
           </div>
         </section>
 
-        {/* Bottom: Chat input */}
-        <section aria-label="Message" className="shrink-0">
+        {/* Bottom: Chat input (Send starts the check, even with empty text) */}
+        <section aria-label="Start check" className="shrink-0">
           <form onSubmit={handleChatSubmit} className="mx-auto flex max-w-3xl items-center gap-3">
             <label htmlFor={chatInputId} className="sr-only">
-              Message
+              Note for check
             </label>
             <input
               id={chatInputId}
               type="text"
+              disabled={startingRun}
               value={chatText}
               onChange={(event) => {
                 setChatText(event.target.value);
-                if (chatNote) setChatNote("");
               }}
               placeholder="Type here"
-              className="min-w-0 flex-1 rounded-xl border border-line bg-panel px-4 py-3 text-[14px] text-ivory placeholder:text-muted/70 focus:border-amber/60 focus:outline-none"
+              className="min-w-0 flex-1 rounded-xl border border-line bg-panel px-4 py-3 text-[14px] text-ivory placeholder:text-muted/70 focus:border-amber/60 focus:outline-none disabled:opacity-60"
             />
             <button
               type="submit"
-              className="shrink-0 rounded-xl border border-line bg-raised px-5 py-3 font-mono text-[10px] uppercase tracking-[0.16em] text-ivory transition hover:border-amber/60 hover:text-amber"
+              disabled={!canStartCheck}
+              className="shrink-0 rounded-xl border border-line bg-raised px-5 py-3 font-mono text-[10px] uppercase tracking-[0.16em] text-ivory transition hover:border-amber/60 hover:text-amber disabled:cursor-not-allowed disabled:opacity-50"
             >
-              Send
+              {startingRun ? "Starting..." : "Send"}
             </button>
           </form>
-          {chatNote ? (
-            <p className="mx-auto mt-2 max-w-3xl text-center text-[12px] text-muted">
-              {chatNote}
+          {startRunError ? (
+            <p role="alert" className="mx-auto mt-2 max-w-3xl text-center text-[12px] text-ember">
+              {startRunError}
             </p>
           ) : null}
         </section>

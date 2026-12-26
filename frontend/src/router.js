@@ -18,6 +18,10 @@ export function queryFilesRoute(sessionId) {
   return `${ROUTES.workspace}/query/${encodeURIComponent(sessionId)}/files`;
 }
 
+export function queryCheckRoute(sessionId) {
+  return `${ROUTES.workspace}/query/${encodeURIComponent(sessionId)}/check`;
+}
+
 export function dashboardSessionRoute(sessionId) {
   return `${ROUTES.dashboard}/${encodeURIComponent(sessionId)}`;
 }
@@ -56,6 +60,11 @@ export function matchRoute(path) {
   if (clean === ROUTES.workspaceBatch) return { name: "workspaceBatch", params: {} };
   if (clean === ROUTES.workspaceProject) return { name: "workspaceProject", params: {} };
   if (clean === ROUTES.studio) return { name: "studio", params: {} };
+
+  const queryCheck = clean.match(/^\/workspace\/query\/([^/]+)\/check$/);
+  if (queryCheck) {
+    return { name: "queryCheck", params: { sessionId: decodeURIComponent(queryCheck[1]) } };
+  }
 
   const queryFiles = clean.match(/^\/workspace\/query\/([^/]+)\/files$/);
   if (queryFiles) {
