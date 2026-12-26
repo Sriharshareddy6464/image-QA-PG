@@ -132,6 +132,81 @@ def _similarity(first: tuple[np.ndarray | None, np.ndarray | None],
     return _WALL_WEIGHT * wall_score + (1.0 - _WALL_WEIGHT) * floor_score
 
 
+def prepare_master_features(
+    master_images: Sequence[dict[str, Any]],
+) -> dict[str, Any]:
+    """Decode and characterize masters once for a sequence of shot comparisons."""
+    if not 1 <= len(master_images) <= 10:
+        raise ValueError("master_images must contain between 1 and 10 entries")
+    ids = [str(item.get("master_id", "")) for item in master_images]
+    if any(not ident for ident in ids) or len(ids) != len(set(ids)):
+        raise ValueError("master_id values must be nonempty and unique")
+    decoded = []
+    master_errors = []
+    for item in master_images:
+        ident = str(item["master_id"])
+        image, digest, error = _decode(item.get("image"))
+        row = {"kind": "master", "id": ident, "image": image, "hash": digest, "error": error}
+        if error:
+            row["features"] = None
+        else:
+            features, fraction, error = _background_features(image)
+            row["features"] = features
+            row["background_fraction"] = fraction
+            row["error"] = error
+        if row["error"]:
+            master_errors.append({"master_id": ident, "error": row["error"]})
+        decoded.append(row)
+    return {
+        "decoded": decoded,
+        "valid_masters": [row for row in decoded if row.get("features") is not None],
+        "master_errors": master_errors,
+    }
+
+
+def sort_shot_with_master_features(
+    master_features: dict[str, Any],
+    image: Any,
+    image_id: str,
+    *,
+    min_score: float = DEFAULT_MIN_SCORE,
+    min_margin: float = DEFAULT_MIN_MARGIN,
+) -> dict[str, Any]:
+    """Sort one shot against a previously prepared master feature index."""
+    row_image, digest, error = _decode(image)
+    common = {"image_id": str(image_id), "duplicate_group": None}
+    if error:
+        return {**common, "master_id": None, "status": "error", "score": None,
+                "runner_up": None, "margin": None, "reason": error, "error": error}
+    features, fraction, error = _background_features(row_image)
+    if error:
+        return {**common, "master_id": None, "status": "unsure", "score": None,
+                "runner_up": None, "margin": None, "reason": error,
+                "background_fraction": round(fraction, 6)}
+    valid_masters = master_features["valid_masters"]
+    if not valid_masters:
+        return {**common, "master_id": None, "status": "unsure", "score": None,
+                "runner_up": None, "margin": None,
+                "reason": "no_usable_master_background", "background_fraction": round(fraction, 6)}
+    ranked = sorted(
+        ((master["id"], _similarity(master["features"], features)) for master in valid_masters),
+        key=lambda item: item[1], reverse=True,
+    )
+    top_id, top_score = ranked[0]
+    runner = ({"master_id": ranked[1][0], "score": round(ranked[1][1], 6)}
+              if len(ranked) > 1 else None)
+    margin = top_score - ranked[1][1] if len(ranked) > 1 else None
+    if top_score < min_score:
+        status, selected, reason = "no_match", None, "background_score_below_threshold"
+    elif margin is not None and margin < min_margin:
+        status, selected, reason = "unsure", None, "background_runner_up_too_close"
+    else:
+        status, selected, reason = "matched", top_id, "background_lab_top_and_margin_clear"
+    return {**common, "master_id": selected, "status": status, "score": round(top_score, 6),
+            "runner_up": runner, "margin": round(margin, 6) if margin is not None else None,
+            "reason": reason, "background_fraction": round(fraction, 6)}
+
+
 def sort_production_shots(
     master_images: Sequence[dict[str, Any]],
     production_images: Sequence[dict[str, Any]],
@@ -156,12 +231,8 @@ def sort_production_shots(
     if any(not ident for ident in ids) or len(ids) != len(set(ids)):
         raise ValueError("master_id values must be nonempty and unique")
 
-    decoded: list[dict[str, Any]] = []
-    for item in master_images:
-        ident = str(item["master_id"])
-        image, digest, error = _decode(item.get("image"))
-        decoded.append({"kind": "master", "id": ident, "image": image,
-                        "hash": digest, "error": error})
+    master_features = prepare_master_features(master_images)
+    decoded = master_features["decoded"]
     shots: list[dict[str, Any]] = []
     for index, item in enumerate(production_images):
         ident = str(item.get("image_id", f"shot_{index + 1:04d}"))
@@ -177,60 +248,16 @@ def sort_production_shots(
                   for digest, rows in by_hash.items() if len(rows) > 1]
     repeated = {item["sha256"] for item in duplicates}
 
-    master_errors = []
-    for row in decoded:
-        if row["error"]:
-            row["features"] = None
-            master_errors.append({"master_id": row["id"], "error": row["error"]})
-            continue
-        features, fraction, error = _background_features(row["image"])
-        row["features"] = features
-        row["background_fraction"] = fraction
-        row["error"] = error
-        if error:
-            master_errors.append({"master_id": row["id"], "error": error})
-    valid_masters = [row for row in decoded if row.get("features") is not None]
+    master_errors = master_features["master_errors"]
 
     results = []
     for row in shots:
         common = {"image_id": row["id"],
                   "duplicate_group": row["hash"] if row["hash"] in repeated else None}
-        if row["error"]:
-            results.append({**common, "master_id": None, "status": "error", "score": None,
-                            "runner_up": None, "margin": None, "reason": row["error"],
-                            "error": row["error"]})
-            continue
-        features, fraction, error = _background_features(row["image"])
-        if error:
-            results.append({**common, "master_id": None, "status": "unsure", "score": None,
-                            "runner_up": None, "margin": None, "reason": error,
-                            "background_fraction": round(fraction, 6)})
-            continue
-        if not valid_masters:
-            results.append({**common, "master_id": None, "status": "unsure", "score": None,
-                            "runner_up": None, "margin": None,
-                            "reason": "no_usable_master_background",
-                            "background_fraction": round(fraction, 6)})
-            continue
-        ranked = sorted(
-            ((master["id"], _similarity(master["features"], features))
-             for master in valid_masters),
-            key=lambda item: item[1], reverse=True,
+        sorted_result = sort_shot_with_master_features(
+            master_features, row["image"], row["id"], min_score=min_score, min_margin=min_margin
         )
-        top_id, top_score = ranked[0]
-        runner = ({"master_id": ranked[1][0], "score": round(ranked[1][1], 6)}
-                  if len(ranked) > 1 else None)
-        margin = top_score - ranked[1][1] if len(ranked) > 1 else None
-        if top_score < min_score:
-            status, selected, reason = "no_match", None, "background_score_below_threshold"
-        elif margin is not None and margin < min_margin:
-            status, selected, reason = "unsure", None, "background_runner_up_too_close"
-        else:
-            status, selected, reason = "matched", top_id, "background_lab_top_and_margin_clear"
-        results.append({**common, "master_id": selected, "status": status,
-                        "score": round(top_score, 6), "runner_up": runner,
-                        "margin": round(margin, 6) if margin is not None else None,
-                        "reason": reason, "background_fraction": round(fraction, 6)})
+        results.append({**sorted_result, "duplicate_group": common["duplicate_group"]})
 
     return {
         "results": results,

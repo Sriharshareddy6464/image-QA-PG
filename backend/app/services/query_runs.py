@@ -43,6 +43,9 @@ class QueryRunResultRecord:
     width: int | None
     height: int | None
     detections: list[dict]
+    master_id: str | None
+    sort_status: str | None
+    reason: str | None
 
 
 @dataclass(frozen=True)
@@ -91,6 +94,9 @@ class QueryRunStore:
             width=row.width,
             height=row.height,
             detections=detections if isinstance(detections, list) else [],
+            master_id=row.master_id,
+            sort_status=row.sort_status,
+            reason=row.reason,
         )
 
     def _record(self, session, row: QueryRunRow) -> QueryRunRecord:
@@ -192,6 +198,9 @@ class QueryRunStore:
         width: int | None = None,
         height: int | None = None,
         detections: list[dict] | None = None,
+        master_id: str | None = None,
+        sort_status: str | None = None,
+        reason: str | None = None,
     ) -> bool:
         with self._lock, self._factory.begin() as session:
             run = session.scalar(select(QueryRunRow).where(QueryRunRow.id == run_id))
@@ -210,6 +219,9 @@ class QueryRunStore:
             result.width = width
             result.height = height
             result.detections_json = json.dumps(detections or [], separators=(",", ":"))
+            result.master_id = master_id
+            result.sort_status = sort_status
+            result.reason = reason
             run.done += 1
             return True
 
@@ -305,6 +317,12 @@ def _detections(raw_detections: list[dict]) -> list[dict]:
     return output
 
 
+def _sort_status(value: str) -> str | None:
+    if value == "matched":
+        return "sorted"
+    return value if value in {"unsure", "no_match"} else None
+
+
 def execute_run(run_id: str) -> None:
     """Run one local YOLOX pass off the request thread and persist each result."""
     run = store.get(run_id)
@@ -320,6 +338,21 @@ def execute_run(run_id: str) -> None:
         store.fail(run_id, f"YOLOX detector unavailable: {detail}")
         return
 
+    from app.services.matching.master_sort import prepare_master_features, sort_shot_with_master_features
+
+    query_session = session_store.get(run.session_id)
+    master_features = None
+    if query_session is not None and query_session.master_shots:
+        try:
+            master_features = prepare_master_features([
+                {"master_id": master.id, "image": session_store.file_path(master).read_bytes()}
+                for master in query_session.master_shots
+            ])
+        except Exception as exc:
+            master_features = {"decoded": [], "valid_masters": [], "master_errors": [
+                {"error": f"{type(exc).__name__}: {str(exc)[:160]}"}
+            ]}
+
     for initial_result in run.results:
         current = store.get(run_id)
         if current is None or current.status != "running":
@@ -331,6 +364,7 @@ def execute_run(run_id: str) -> None:
                 initial_result.file_id,
                 status="failed",
                 error="Image file was deleted while this check was running.",
+                reason="Image file was deleted while this check was running." if master_features is not None else None,
             )
             continue
         try:
@@ -341,15 +375,20 @@ def execute_run(run_id: str) -> None:
                 max_bytes=QUERY_MAX_IMAGE_BYTES,
             )
             if prepared.status != "ok" or prepared.image is None:
+                sort_result = sort_shot_with_master_features(master_features, data, file_record.id) if master_features is not None else None
                 store.save_result(
                     run_id,
                     initial_result.file_id,
                     status="failed",
                     error=prepared.error or "Image could not be decoded.",
+                    sort_status=_sort_status(sort_result["status"]) if sort_result else None,
+                    master_id=sort_result["master_id"] if sort_result else None,
+                    reason=sort_result["reason"] if sort_result else None,
                 )
                 continue
             geometry = prepared.geometry()
             detected = detector.detect(prepared.image, geometry=geometry)
+            sort_result = sort_shot_with_master_features(master_features, data, file_record.id) if master_features is not None else None
             if detected.get("status") in {"unavailable", "disabled"}:
                 reason = detected.get("error") or "YOLOX detector became unavailable."
                 store.fail(run_id, f"YOLOX detector unavailable: {reason}")
@@ -362,6 +401,9 @@ def execute_run(run_id: str) -> None:
                     error=detected.get("error") or "YOLOX detection failed for this image.",
                     width=geometry["width"],
                     height=geometry["height"],
+                    master_id=sort_result["master_id"] if sort_result else None,
+                    sort_status=_sort_status(sort_result["status"]) if sort_result else None,
+                    reason=sort_result["reason"] if sort_result else None,
                 )
                 continue
             store.save_result(
@@ -371,6 +413,9 @@ def execute_run(run_id: str) -> None:
                 width=geometry["width"],
                 height=geometry["height"],
                 detections=_detections(detected.get("detections") or []),
+                master_id=sort_result["master_id"] if sort_result else None,
+                sort_status=_sort_status(sort_result["status"]) if sort_result else None,
+                reason=sort_result["reason"] if sort_result else None,
             )
         except Exception as exc:
             store.save_result(

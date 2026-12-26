@@ -17,6 +17,7 @@ from app.services.matching.master_sort import (  # noqa: E402
     DEFAULT_MIN_SCORE,
     sort_production_shots,
 )
+from app.services.matching import master_sort  # noqa: E402
 
 
 def drawn_scene(background: tuple[int, int, int], mark: tuple[int, int, int]) -> np.ndarray:
@@ -28,6 +29,8 @@ def drawn_scene(background: tuple[int, int, int], mark: tuple[int, int, int]) ->
 
 
 def main() -> int:
+    # Keep this algorithm test independent of the optional installed ONNX runtime.
+    master_sort.detector.detect = lambda _image: {"status": "ok", "detections": []}
     green_room = drawn_scene((70, 150, 70), (180, 210, 230))
     blue_room = drawn_scene((170, 75, 35), (40, 180, 210))
     alien = drawn_scene((240, 15, 170), (10, 245, 30))

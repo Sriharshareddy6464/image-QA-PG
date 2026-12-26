@@ -31,11 +31,11 @@ def _schema(record: run_service.QueryRunRecord) -> QueryRun:
                 width=item.width,
                 height=item.height,
                 detections=[QueryRunDetection(**detection) for detection in item.detections],
-                master_id=None,
-                sort_status=None,
+                master_id=item.master_id,
+                sort_status=item.sort_status,
                 not_detected=None,
                 verdict=None,
-                reason=None,
+                reason=item.reason,
             )
             for item in record.results
         ],

@@ -34,7 +34,7 @@ from app.services.database import get_engine  # noqa: E402
 from app.services.query_runs import QueryRunStore  # noqa: E402
 from app.services.query_sessions import QuerySessionStore  # noqa: E402
 
-PNG = cv2.imencode(".png", np.zeros((8, 8, 3), dtype=np.uint8))[1].tobytes()
+PNG = cv2.imencode(".png", np.zeros((64, 64, 3), dtype=np.uint8))[1].tobytes()
 
 
 def check(label: str, condition: bool) -> None:
@@ -138,6 +138,16 @@ def main() -> None:
     check("run completes with upload-ordered detections", completed["status"] == "done" and completed["done"] == 2 and [item["file_id"] for item in completed["results"]] == [item["id"] for item in uploaded])
     result = completed["results"][0]
     check("result has exact fields and clamps normalized xywh box", set(result) == {"file_id", "status", "error", "width", "height", "detections", "master_id", "sort_status", "not_detected", "verdict", "reason"} and result["status"] == "done" and result["width"] == 30 and result["height"] == 20 and result["detections"][0]["box"] == [0.0, 0.25, 1.0, 0.75] and 0 <= result["detections"][0]["score"] <= 1)
+    check("runs without master shots leave master, sort status and reason null", all(item["master_id"] is None and item["sort_status"] is None and item["reason"] is None for item in completed["results"]))
+
+    sorted_session = client.post("/api/query-sessions", json={}).json()
+    client.post(f"/api/query-sessions/{sorted_session['id']}/master-shots", files={"files": ("master.png", PNG, "image/png")})
+    sorted_shots = upload_shots(client, sorted_session["id"], 2).json()["added"]
+    sorted_run = client.post(f"/api/query-sessions/{sorted_session['id']}/runs", json={}).json()
+    _install_fake_detector()
+    query_runs.execute_run(sorted_run["id"])
+    sorted_result = client.get(f"/api/query-sessions/{sorted_session['id']}/runs/latest").json()
+    check("each shot is sorted to its master and matched becomes sorted", sorted_result["status"] == "done" and [item["file_id"] for item in sorted_result["results"]] == [item["id"] for item in sorted_shots] and all(item["master_id"] == client.get(f"/api/query-sessions/{sorted_session['id']}").json()["master_shots"][0]["id"] and item["sort_status"] == "sorted" and item["reason"] == "background_lab_top_and_margin_clear" for item in sorted_result["results"]))
 
     racing = client.post("/api/query-sessions", json={}).json()
     upload_shots(client, racing["id"])
