@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import SessionTitleEditor from "./SessionTitleEditor";
 import { formatRejectedMessage, IMAGE_ACCEPT } from "./fileValidation";
+import { getSolvedTake } from "./shotDisplay";
 
 function BackIcon() {
   return (
@@ -17,6 +18,12 @@ function BackIcon() {
   );
 }
 
+const REDO_FILTERS = [
+  { value: "all", label: "All" },
+  { value: "open", label: "Open" },
+  { value: "solved", label: "Solved" },
+];
+
 const EMPTY_UPLOAD = {
   active: false,
   done: 0,
@@ -31,10 +38,14 @@ function RedoPromptCard({
   shotsById,
   masterById,
   uploadState,
+  rechecking,
+  recheckError,
   onSaveText,
   onDelete,
   onUploadTakes,
   onRetryTakes,
+  onRecheckAndOpen,
+  onOpenRecheck,
 }) {
   const textareaId = useId();
   const uploadInputId = useId();
@@ -63,6 +74,16 @@ function RedoPromptCard({
   const rejectedMsg = formatRejectedMessage(upload.rejected, "image");
   const hasFailed = upload.failedFiles.length > 0;
 
+  const solvedTake = getSolvedTake(prompt);
+  const waitingCount = prompt.takes.filter((t) => t.check_status === "waiting").length;
+  const doneOrFailedCount = prompt.takes.filter(
+    (t) => t.check_status === "done" || t.check_status === "failed",
+  ).length;
+  const needsCheckCount = prompt.takes.filter(
+    (t) => t.check_status === "none" || t.check_status === "failed",
+  ).length;
+  const isChecking = waitingCount > 0 || rechecking;
+
   async function handleSave() {
     if (savingText || !textDirty) return;
     setSavingText(true);
@@ -85,7 +106,6 @@ function RedoPromptCard({
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1500);
     } catch {
-      // Fallback for non-secure contexts
       const el = document.createElement("textarea");
       el.value = textDraft;
       el.setAttribute("readonly", "");
@@ -117,9 +137,8 @@ function RedoPromptCard({
       aria-labelledby={`prompt-code-${prompt.id}`}
       className="rounded-xl border border-line bg-panel p-6"
     >
-      {/* Header row: Large code + mode + actions */}
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-line/60 pb-4">
-        <div className="flex flex-wrap items-baseline gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <h2
             id={`prompt-code-${prompt.id}`}
             className="font-display text-[38px] leading-none tracking-[-0.01em] text-ivory"
@@ -129,12 +148,40 @@ function RedoPromptCard({
           <span className="rounded-full border border-line bg-raised px-2.5 py-0.5 font-mono text-[9.5px] uppercase tracking-[0.14em] text-muted">
             {prompt.mode === "batch" ? "Batch" : "Individual"}
           </span>
+          {solvedTake ? (
+            <span className="rounded-full border border-sage/50 bg-sage/10 px-2.5 py-0.5 font-mono text-[9.5px] uppercase tracking-[0.14em] text-sage">
+              Solved with take {solvedTake.take}
+            </span>
+          ) : null}
           {masterName ? (
             <span className="text-[12.5px] text-muted">Master: {masterName}</span>
           ) : null}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {prompt.takes.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => onOpenRecheck(prompt.id)}
+              className="rounded-lg border border-line bg-panel px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-ivory transition hover:border-amber/60 hover:text-amber"
+            >
+              Compare takes
+            </button>
+          ) : null}
+
+          {needsCheckCount > 0 || isChecking ? (
+            <button
+              type="button"
+              disabled={isChecking}
+              onClick={() => onRecheckAndOpen(prompt.id)}
+              className="rounded-lg border border-amber/50 bg-amber/10 px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-amber-soft transition hover:bg-amber hover:text-ink disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {isChecking
+                ? `Checking ${doneOrFailedCount} of ${prompt.takes.length}`
+                : "Check again"}
+            </button>
+          ) : null}
+
           <button
             type="button"
             onClick={handleCopy}
@@ -197,6 +244,15 @@ function RedoPromptCard({
         </div>
       </div>
 
+      {recheckError ? (
+        <p
+          role="alert"
+          className="mt-3 rounded-lg border border-ember/40 bg-ember/10 px-3 py-2 text-[12.5px] text-ember"
+        >
+          {recheckError}
+        </p>
+      ) : null}
+
       {deleteError ? (
         <p
           role="alert"
@@ -206,7 +262,6 @@ function RedoPromptCard({
         </p>
       ) : null}
 
-      {/* Editable prompt text */}
       <div className="mt-4 flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
           <label
@@ -245,7 +300,6 @@ function RedoPromptCard({
         ) : null}
       </div>
 
-      {/* Upload feedback */}
       {upload.active ? (
         <p aria-live="polite" className="mt-4 text-[12.5px] text-amber-soft">
           Uploading {upload.done} of {upload.total}
@@ -281,7 +335,6 @@ function RedoPromptCard({
         </div>
       ) : null}
 
-      {/* Takes grid: take 1 (original shot or Shot removed), then take 2, take 3... */}
       <div className="mt-5">
         <p className="mb-2.5 font-mono text-[9.5px] uppercase tracking-[0.14em] text-muted">
           Takes
@@ -368,6 +421,8 @@ export default function QueryRedoView({
   redoStatus,
   redoError,
   takeUploads,
+  recheckingIds,
+  recheckErrors,
   onRetryLoad,
   onRename,
   onBackToCheck,
@@ -375,9 +430,27 @@ export default function QueryRedoView({
   onDeletePrompt,
   onUploadTakes,
   onRetryTakes,
+  onRecheckAndOpen,
+  onOpenRecheck,
 }) {
+  const [filter, setFilter] = useState("all");
   const shotsById = new Map(session.shots.map((s) => [s.id, s]));
   const masterById = new Map(session.masterShots.map((m) => [m.id, m]));
+
+  const solvedCount = prompts.filter((p) => Boolean(getSolvedTake(p))).length;
+  const openCount = prompts.length - solvedCount;
+  const counts = {
+    all: prompts.length,
+    open: openCount,
+    solved: solvedCount,
+  };
+
+  const visiblePrompts = prompts.filter((p) => {
+    const solved = Boolean(getSolvedTake(p));
+    if (filter === "open") return !solved;
+    if (filter === "solved") return solved;
+    return true;
+  });
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -396,7 +469,41 @@ export default function QueryRedoView({
 
       <div className="flex-1 overflow-y-auto px-8 py-6">
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 pb-8">
-          <h1 className="font-display text-[32px] leading-tight text-ivory">Redo prompts</h1>
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <h1 className="font-display text-[32px] leading-tight text-ivory">Redo prompts</h1>
+
+            {prompts.length > 0 ? (
+              <div
+                className="flex flex-wrap items-center gap-2"
+                role="tablist"
+                aria-label="Filter redo prompts"
+              >
+                {REDO_FILTERS.map((opt) => {
+                  const active = filter === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setFilter(opt.value)}
+                      className={[
+                        "rounded-full border px-3.5 py-1.5 font-mono text-[10px] uppercase tracking-[0.14em] transition",
+                        active
+                          ? "border-amber/60 bg-amber/15 text-amber-soft"
+                          : "border-line bg-panel text-muted hover:border-ivory/30 hover:text-ivory",
+                      ].join(" ")}
+                    >
+                      {opt.label}{" "}
+                      <span className={active ? "text-amber-soft/90" : "text-muted/70"}>
+                        ({counts[opt.value]})
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+          </div>
 
           {redoStatus === "loading" ? (
             <div className="rounded-xl border border-line bg-panel px-6 py-12 text-center">
@@ -428,19 +535,27 @@ export default function QueryRedoView({
                 Back to check
               </button>
             </div>
+          ) : visiblePrompts.length === 0 ? (
+            <div className="rounded-xl border border-line bg-panel px-6 py-10 text-center">
+              <p className="text-[13.5px] text-muted">No redo prompts match this filter.</p>
+            </div>
           ) : (
             <div className="flex flex-col gap-5">
-              {prompts.map((prompt) => (
+              {visiblePrompts.map((prompt) => (
                 <RedoPromptCard
                   key={prompt.id}
                   prompt={prompt}
                   shotsById={shotsById}
                   masterById={masterById}
                   uploadState={takeUploads[prompt.id]}
+                  rechecking={Boolean(recheckingIds[prompt.id])}
+                  recheckError={recheckErrors[prompt.id] || ""}
                   onSaveText={onSavePromptText}
                   onDelete={onDeletePrompt}
                   onUploadTakes={onUploadTakes}
                   onRetryTakes={onRetryTakes}
+                  onRecheckAndOpen={onRecheckAndOpen}
+                  onOpenRecheck={onOpenRecheck}
                 />
               ))}
             </div>

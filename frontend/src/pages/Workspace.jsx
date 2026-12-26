@@ -6,6 +6,7 @@ import {
 } from "../features/query/fileValidation";
 import QueryCheckView from "../features/query/QueryCheckView";
 import QueryFilesView from "../features/query/QueryFilesView";
+import QueryRecheckView from "../features/query/QueryRecheckView";
 import QueryRedoView from "../features/query/QueryRedoView";
 import QuerySourceView from "../features/query/QuerySourceView";
 import WorkspaceShell from "../features/query/WorkspaceShell";
@@ -13,6 +14,7 @@ import {
   navigate,
   queryCheckRoute,
   queryFilesRoute,
+  queryRecheckRoute,
   queryRedoRoute,
   querySourceRoute,
   replaceRoute,
@@ -22,17 +24,20 @@ import {
   addMasterShots,
   addRedoPromptTakes,
   addShots,
+  createNextPromptVersion,
   createRedoPrompts,
   createSession,
   deleteRedoPrompt,
   getLatestRun,
   getSession,
   listRedoPrompts,
+  recheckRedoPrompt,
   removeFile,
   renameSession,
   setShotSheet,
   startRun,
   updateRedoPrompt,
+  updateRedoTake,
   updateRunResult,
 } from "../services/queryStore";
 
@@ -61,7 +66,7 @@ function emptyUploadState() {
   };
 }
 
-export default function Workspace({ mode, sessionId = null }) {
+export default function Workspace({ mode, sessionId = null, promptId = null }) {
   const [session, setSession] = useState(() =>
     mode === "queryDraft" ? makeDraftSession() : null,
   );
@@ -69,7 +74,8 @@ export default function Workspace({ mode, sessionId = null }) {
     mode === "querySource" ||
     mode === "queryFiles" ||
     mode === "queryCheck" ||
-    mode === "queryRedo"
+    mode === "queryRedo" ||
+    mode === "queryRecheck"
       ? "loading"
       : "ready",
   );
@@ -96,6 +102,11 @@ export default function Workspace({ mode, sessionId = null }) {
   const [creatingRedo, setCreatingRedo] = useState(false);
   const [createRedoError, setCreateRedoError] = useState("");
   const [takeUploads, setTakeUploads] = useState({});
+  const [recheckingIds, setRecheckingIds] = useState({});
+  const [recheckErrors, setRecheckErrors] = useState({});
+  const [takeErrors, setTakeErrors] = useState({});
+  const [creatingNext, setCreatingNext] = useState(false);
+  const [nextError, setNextError] = useState("");
 
   const activeSessionIdRef = useRef(sessionId);
   const creatingPromiseRef = useRef(null);
@@ -159,7 +170,8 @@ export default function Workspace({ mode, sessionId = null }) {
       mode !== "querySource" &&
       mode !== "queryFiles" &&
       mode !== "queryCheck" &&
-      mode !== "queryRedo"
+      mode !== "queryRedo" &&
+      mode !== "queryRecheck"
     ) {
       setLoadStatus("ready");
       setLoadError("");
@@ -212,9 +224,9 @@ export default function Workspace({ mode, sessionId = null }) {
     }
   }, []);
 
-  // Load latest run when entering or reloading Screen 5.
+  // Load latest run when entering or reloading Screen 5 or Screen 8/9 (for take 1 boxes).
   useEffect(() => {
-    if (mode !== "queryCheck" || !sessionId) {
+    if ((mode !== "queryCheck" && mode !== "queryRecheck") || !sessionId) {
       return;
     }
     if (seededRunRef.current && seededRunRef.current.session_id === sessionId) {
@@ -225,7 +237,7 @@ export default function Workspace({ mode, sessionId = null }) {
       setRunError("");
       return;
     }
-    fetchLatestRun(sessionId);
+    fetchLatestRun(sessionId, { silent: mode === "queryRecheck" });
   }, [mode, sessionId, fetchLatestRun]);
 
   // Poll latest run every 1.5s only while queued or running; stop on leave or completion.
@@ -263,13 +275,36 @@ export default function Workspace({ mode, sessionId = null }) {
     }
   }, []);
 
-  // Load redo prompts on Screen 5 (for count badge) and Screen 7 (full list).
+  // Load redo prompts on Screen 5 (for count badge), Screen 7, and Screen 8/9.
   useEffect(() => {
-    if ((mode !== "queryCheck" && mode !== "queryRedo") || !sessionId) {
+    if (
+      (mode !== "queryCheck" && mode !== "queryRedo" && mode !== "queryRecheck") ||
+      !sessionId
+    ) {
       return;
     }
     fetchRedoPrompts(sessionId, { silent: mode === "queryCheck" });
   }, [mode, sessionId, fetchRedoPrompts]);
+
+  // Poll redo prompts every 1.5s while any take has check_status === "waiting".
+  const hasWaitingTakes = redoPrompts.some((p) =>
+    p.takes.some((t) => t.check_status === "waiting"),
+  );
+  useEffect(() => {
+    if (
+      (mode !== "queryRedo" && mode !== "queryRecheck") ||
+      !sessionId ||
+      !hasWaitingTakes
+    ) {
+      return undefined;
+    }
+    const timer = window.setInterval(() => {
+      fetchRedoPrompts(sessionId, { silent: true });
+    }, RUN_POLL_INTERVAL_MS);
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, [mode, sessionId, hasWaitingTakes, fetchRedoPrompts]);
 
   function enqueueMutation(task) {
     const next = mutationQueueRef.current.then(task, task);
@@ -769,12 +804,97 @@ export default function Workspace({ mode, sessionId = null }) {
     runTakeUpload(promptId, state.failedFiles, { isRetry: true });
   }
 
+  async function handleRecheckPrompt(targetPromptId, { openView = false } = {}) {
+    const targetId = sessionRef.current?.id || activeSessionIdRef.current;
+    if (!targetId || recheckingIds[targetPromptId]) return;
+    setRecheckingIds((prev) => ({ ...prev, [targetPromptId]: true }));
+    setRecheckErrors((prev) => {
+      if (!prev[targetPromptId]) return prev;
+      const next = { ...prev };
+      delete next[targetPromptId];
+      return next;
+    });
+    try {
+      const updated = await recheckRedoPrompt(targetId, targetPromptId);
+      if (activeSessionIdRef.current === targetId && updated) {
+        setRedoPrompts((prev) =>
+          prev.map((p) => (p.id === targetPromptId ? updated : p)),
+        );
+      }
+      if (openView) {
+        navigate(queryRecheckRoute(targetId, targetPromptId));
+      }
+    } catch (err) {
+      setRecheckErrors((prev) => ({
+        ...prev,
+        [targetPromptId]: err?.message || "Could not start recheck.",
+      }));
+    } finally {
+      setRecheckingIds((prev) => {
+        const next = { ...prev };
+        delete next[targetPromptId];
+        return next;
+      });
+    }
+  }
+
+  function handleUpdateTake(targetPromptId, takeId, patch) {
+    const targetId = sessionRef.current?.id || activeSessionIdRef.current;
+    if (!targetId) return;
+    setTakeErrors((prev) => {
+      if (!prev[takeId]) return prev;
+      const next = { ...prev };
+      delete next[takeId];
+      return next;
+    });
+    enqueueMutation(async () => {
+      try {
+        const updated = await updateRedoTake(targetId, targetPromptId, takeId, patch);
+        if (activeSessionIdRef.current === targetId && updated) {
+          setRedoPrompts((prev) =>
+            prev.map((p) => (p.id === targetPromptId ? updated : p)),
+          );
+        }
+      } catch (err) {
+        if (activeSessionIdRef.current !== targetId) return;
+        setTakeErrors((prev) => ({
+          ...prev,
+          [takeId]: err?.message || "Could not save take update.",
+        }));
+      }
+    });
+  }
+
+  async function handleCreateNextVersion(targetPromptId, instruction) {
+    const targetId = sessionRef.current?.id || activeSessionIdRef.current;
+    if (!targetId || creatingNext) return false;
+    setCreatingNext(true);
+    setNextError("");
+    try {
+      const updated = await createNextPromptVersion(targetId, targetPromptId, {
+        instruction,
+      });
+      if (activeSessionIdRef.current === targetId && updated) {
+        setRedoPrompts((prev) =>
+          prev.map((p) => (p.id === targetPromptId ? updated : p)),
+        );
+      }
+      return true;
+    } catch (err) {
+      setNextError(err?.message || "Could not create next prompt version.");
+      return false;
+    } finally {
+      setCreatingNext(false);
+    }
+  }
+
   const activeItem =
     mode === "queryDraft" ||
     mode === "querySource" ||
     mode === "queryFiles" ||
     mode === "queryCheck" ||
-    mode === "queryRedo"
+    mode === "queryRedo" ||
+    mode === "queryRecheck"
       ? "query"
       : mode === "batch"
         ? "batch"
@@ -789,7 +909,8 @@ export default function Workspace({ mode, sessionId = null }) {
         mode === "querySource" ||
         mode === "queryFiles" ||
         mode === "queryCheck" ||
-        mode === "queryRedo"
+        mode === "queryRedo" ||
+        mode === "queryRecheck"
       ) {
         return;
       }
@@ -934,13 +1055,47 @@ export default function Workspace({ mode, sessionId = null }) {
         redoStatus={redoStatus}
         redoError={redoError}
         takeUploads={takeUploads}
+        recheckingIds={recheckingIds}
+        recheckErrors={recheckErrors}
         onRetryLoad={() => fetchRedoPrompts(session.id)}
         onRename={handleRename}
         onBackToCheck={() => navigate(queryCheckRoute(session.id))}
         onSavePromptText={handleSavePromptText}
         onDeletePrompt={handleDeletePrompt}
-        onUploadTakes={(promptId, files) => runTakeUpload(promptId, files)}
+        onUploadTakes={(targetPromptId, files) => runTakeUpload(targetPromptId, files)}
         onRetryTakes={handleRetryTakes}
+        onRecheckAndOpen={(targetPromptId) =>
+          handleRecheckPrompt(targetPromptId, { openView: true })
+        }
+        onOpenRecheck={(targetPromptId) =>
+          navigate(queryRecheckRoute(session.id, targetPromptId))
+        }
+      />
+    );
+  } else if (mode === "queryRecheck") {
+    const activePrompt = redoPrompts.find((p) => p.id === promptId) ?? null;
+    content = (
+      <QueryRecheckView
+        key={`${session.id}-${promptId}`}
+        session={session}
+        run={run}
+        prompt={activePrompt}
+        redoStatus={redoStatus}
+        redoError={redoError}
+        uploadState={takeUploads[promptId]}
+        rechecking={Boolean(recheckingIds[promptId])}
+        recheckError={recheckErrors[promptId] || ""}
+        takeErrors={takeErrors}
+        creatingNext={creatingNext}
+        nextError={nextError}
+        onRetryLoad={() => fetchRedoPrompts(session.id)}
+        onRename={handleRename}
+        onBackToRedo={() => navigate(queryRedoRoute(session.id))}
+        onRecheck={() => handleRecheckPrompt(promptId)}
+        onUpdateTake={(takeId, patch) => handleUpdateTake(promptId, takeId, patch)}
+        onCreateNext={(instruction) => handleCreateNextVersion(promptId, instruction)}
+        onUploadTakes={(files) => runTakeUpload(promptId, files)}
+        onRetryTakes={() => handleRetryTakes(promptId)}
       />
     );
   }

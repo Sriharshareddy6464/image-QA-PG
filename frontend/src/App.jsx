@@ -57,6 +57,14 @@ export default function App() {
       return <Workspace mode="queryCheck" sessionId={route.params.sessionId} />;
     case "queryRedo":
       return <Workspace mode="queryRedo" sessionId={route.params.sessionId} />;
+    case "queryRecheck":
+      return (
+        <Workspace
+          mode="queryRecheck"
+          sessionId={route.params.sessionId}
+          promptId={route.params.promptId}
+        />
+      );
     case "session":
       return <SessionDetail key={route.params.sessionId} sessionId={route.params.sessionId} />;
     case "project":
