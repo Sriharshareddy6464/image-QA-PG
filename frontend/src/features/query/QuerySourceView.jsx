@@ -43,6 +43,8 @@ function FileIcon() {
 
 export default function QuerySourceView({
   session,
+  plan,
+  planError,
   masterUpload,
   sheetUploading,
   sheetError,
@@ -51,7 +53,8 @@ export default function QuerySourceView({
   onRename,
   onAddMasterShots,
   onRetryMasterShots,
-  onSetShotSheet,
+  onUploadSheets,
+  onLinkSceneMaster,
   onRemoveFile,
   onContinue,
 }) {
@@ -66,6 +69,13 @@ export default function QuerySourceView({
   const canContinue = Boolean(session.id) && session.masterShots.length > 0;
   const masterRejectedMsg = formatRejectedMessage(masterUpload.rejected, "image");
   const hasMasterFailed = masterUpload.failedFiles.length > 0;
+  const counts = plan?.counts;
+  const planMasters = Array.isArray(plan?.masters) ? plan.masters : [];
+  const planProblems = Array.isArray(plan?.problems) ? plan.problems : [];
+  const uploadedSheets = [
+    session.masterSheet ? { file: session.masterSheet, label: "Master sheet" } : null,
+    session.shotSheet ? { file: session.shotSheet, label: "Production sheet" } : null,
+  ].filter(Boolean);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -229,7 +239,7 @@ export default function QuerySourceView({
             ) : null}
           </section>
 
-          {/* Shot division sheet upload block */}
+          {/* Shot division sheets upload block */}
           <section
             aria-labelledby={`${sheetInputId}-heading`}
             onDragOver={(event) => {
@@ -244,7 +254,7 @@ export default function QuerySourceView({
             onDrop={(event) => {
               event.preventDefault();
               setSheetDragging(false);
-              onSetShotSheet(event.dataTransfer.files);
+              onUploadSheets(event.dataTransfer.files);
             }}
             className={[
               "rounded-xl border bg-panel p-5 transition",
@@ -257,24 +267,25 @@ export default function QuerySourceView({
                   id={`${sheetInputId}-heading`}
                   className="text-[15px] font-medium text-ivory"
                 >
-                  Shot division sheet
+                  Shot division sheets
                 </h2>
                 <p className="mt-0.5 text-[12.5px] text-muted">
-                  One file: xlsx, csv, pdf, docx, md, txt.
+                  MasterShot and Production Shots sheets (xlsx or csv, both can be added at once).
                 </p>
               </div>
 
               <div>
                 <label htmlFor={sheetInputId} className="sr-only">
-                  Upload shot division sheet
+                  Upload shot division sheets
                 </label>
                 <input
                   ref={sheetInputRef}
                   id={sheetInputId}
                   type="file"
+                  multiple
                   accept={SHEET_ACCEPT}
                   onChange={(event) => {
-                    onSetShotSheet(event.target.files);
+                    onUploadSheets(event.target.files);
                     event.target.value = "";
                   }}
                   className="sr-only"
@@ -287,9 +298,9 @@ export default function QuerySourceView({
                 >
                   {sheetUploading
                     ? "Uploading..."
-                    : session.shotSheet
-                      ? "Replace file"
-                      : "Choose file"}
+                    : uploadedSheets.length > 0
+                      ? "Add or replace sheets"
+                      : "Choose sheets"}
                 </button>
               </div>
             </div>
@@ -303,26 +314,128 @@ export default function QuerySourceView({
               </p>
             ) : null}
 
-            {session.shotSheet ? (
-              <div className="mt-4 flex items-center justify-between gap-3 rounded-lg border border-line bg-ink px-3.5 py-2.5">
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <FileIcon />
-                  <span className="truncate text-[13px] text-ivory">
-                    {session.shotSheet.name}
-                  </span>
-                  <span className="shrink-0 font-mono text-[10px] text-muted">
-                    {formatFileSize(session.shotSheet.size)}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  disabled={removingIds.has(session.shotSheet.id)}
-                  onClick={() => onRemoveFile(session.shotSheet.id)}
-                  aria-label={`Remove ${session.shotSheet.name}`}
-                  className="shrink-0 rounded-md border border-line px-2.5 py-1 font-mono text-[9.5px] uppercase tracking-[0.14em] text-muted transition hover:border-ember hover:text-ember disabled:opacity-40"
-                >
-                  Remove
-                </button>
+            {planError ? (
+              <p
+                role="alert"
+                className="mt-3 rounded-lg border border-ember/40 bg-ember/10 px-3 py-2 text-[12.5px] text-ember"
+              >
+                {planError}
+              </p>
+            ) : null}
+
+            {uploadedSheets.length > 0 ? (
+              <div className="mt-4 flex flex-col gap-2">
+                {uploadedSheets.map(({ file, label }) => (
+                  <div
+                    key={file.id}
+                    className="flex items-center justify-between gap-3 rounded-lg border border-line bg-ink px-3.5 py-2.5"
+                  >
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <FileIcon />
+                      <span className="shrink-0 rounded-full border border-line bg-raised px-2 py-0.5 font-mono text-[9px] uppercase tracking-[0.14em] text-muted">
+                        {label}
+                      </span>
+                      <span className="truncate text-[13px] text-ivory">
+                        {file.name}
+                      </span>
+                      <span className="shrink-0 font-mono text-[10px] text-muted">
+                        {formatFileSize(file.size)}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={removingIds.has(file.id)}
+                      onClick={() => onRemoveFile(file.id)}
+                      aria-label={`Remove ${file.name}`}
+                      className="shrink-0 rounded-md border border-line px-2.5 py-1 font-mono text-[9.5px] uppercase tracking-[0.14em] text-muted transition hover:border-ember hover:text-ember disabled:opacity-40"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+
+            {counts && counts.total > 0 ? (
+              <p className="mt-3 text-[13px] text-ivory">
+                {counts.total} shots: {counts.new} new, {counts.reuse} reused, {counts.inserts}{" "}
+                {counts.inserts === 1 ? "insert" : "inserts"}
+              </p>
+            ) : null}
+
+            {planProblems.length > 0 ? (
+              <div className="mt-3 rounded-lg border border-amber/40 bg-amber/10 px-3 py-2 text-[12px] text-amber-soft">
+                <p className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-amber">
+                  Sheet notes ({planProblems.length})
+                </p>
+                <ul className="mt-1.5 list-disc space-y-1 pl-4">
+                  {planProblems.slice(0, 8).map((prob, idx) => (
+                    <li key={`${prob.sheet}-${prob.row}-${idx}`}>
+                      {prob.row ? `Row ${prob.row}: ` : ""}
+                      {prob.text}
+                    </li>
+                  ))}
+                  {planProblems.length > 8 ? (
+                    <li>And {planProblems.length - 8} more.</li>
+                  ) : null}
+                </ul>
+              </div>
+            ) : null}
+
+            {planMasters.length > 0 ? (
+              <div className="mt-4 border-t border-line/60 pt-4">
+                <h3 className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted">
+                  Match scenes to master shots
+                </h3>
+                <ul className="mt-3 flex flex-col gap-2.5">
+                  {planMasters.map((item) => {
+                    const selectId = `${sheetInputId}-scene-${item.scene}`;
+                    const peopleSummary =
+                      item.people?.length > 0
+                        ? `${item.people_count ?? item.people.length} people: ${item.people.join(", ")}`
+                        : item.people_count != null
+                          ? `${item.people_count} people`
+                          : "No people listed";
+                    return (
+                      <li
+                        key={item.scene}
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-ink px-3.5 py-2.5"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-[13.5px] font-medium text-ivory">
+                            Scene {item.scene}
+                          </p>
+                          <p className="mt-0.5 text-[12px] text-muted">{peopleSummary}</p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <label htmlFor={selectId} className="sr-only">
+                            Master shot for Scene {item.scene}
+                          </label>
+                          <select
+                            id={selectId}
+                            disabled={session.masterShots.length === 0}
+                            value={item.master_id ?? ""}
+                            onChange={(event) =>
+                              onLinkSceneMaster(item.scene, event.target.value || null)
+                            }
+                            className="max-w-[260px] rounded-lg border border-line bg-raised px-2.5 py-1.5 text-[12.5px] text-ivory focus:border-amber/60 focus:outline-none disabled:opacity-50"
+                          >
+                            <option value="">
+                              {session.masterShots.length === 0
+                                ? "Upload master shots first"
+                                : "Choose master shot..."}
+                            </option>
+                            {session.masterShots.map((m) => (
+                              <option key={m.id} value={m.id}>
+                                {m.name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
               </div>
             ) : null}
           </section>

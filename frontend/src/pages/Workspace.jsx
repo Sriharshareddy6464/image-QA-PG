@@ -29,16 +29,19 @@ import {
   createSession,
   deleteRedoPrompt,
   getLatestRun,
+  getPlan,
   getSession,
+  linkPlanScene,
+  linkPlanShot,
   listRedoPrompts,
   recheckRedoPrompt,
   removeFile,
   renameSession,
-  setShotSheet,
   startRun,
   updateRedoPrompt,
   updateRedoTake,
   updateRunResult,
+  uploadSheets,
 } from "../services/queryStore";
 
 const RUN_POLL_INTERVAL_MS = 1500;
@@ -51,6 +54,7 @@ function makeDraftSession() {
     updatedAt: null,
     masterShots: [],
     shotSheet: null,
+    masterSheet: null,
     shots: [],
   };
 }
@@ -86,6 +90,8 @@ export default function Workspace({ mode, sessionId = null, promptId = null }) {
   const [shotUpload, setShotUpload] = useState(emptyUploadState);
   const [sheetUploading, setSheetUploading] = useState(false);
   const [sheetError, setSheetError] = useState("");
+  const [plan, setPlan] = useState(null);
+  const [planError, setPlanError] = useState("");
   const [removeError, setRemoveError] = useState("");
   const [removingIds, setRemovingIds] = useState(() => new Set());
 
@@ -161,6 +167,8 @@ export default function Workspace({ mode, sessionId = null, promptId = null }) {
       setMasterUpload(emptyUploadState());
       setShotUpload(emptyUploadState());
       setSheetError("");
+      setPlan(null);
+      setPlanError("");
       setRemoveError("");
       setRemovingIds(new Set());
       return;
@@ -190,6 +198,8 @@ export default function Workspace({ mode, sessionId = null, promptId = null }) {
     setMasterUpload(emptyUploadState());
     setShotUpload(emptyUploadState());
     setSheetError("");
+    setPlan(null);
+    setPlanError("");
     setRemoveError("");
     setStartRunError("");
     setRemovingIds(new Set());
@@ -223,6 +233,29 @@ export default function Workspace({ mode, sessionId = null, promptId = null }) {
       return undefined;
     }
   }, []);
+
+  const fetchPlan = useCallback(async (id) => {
+    if (!id) return;
+    try {
+      const loaded = await getPlan(id);
+      if (activeSessionIdRef.current !== id) return;
+      setPlan(loaded);
+      setPlanError("");
+    } catch (err) {
+      if (activeSessionIdRef.current !== id) return;
+      setPlanError(err?.message || "Could not load shot sheet plan.");
+    }
+  }, []);
+
+  useEffect(() => {
+    if (
+      (mode !== "querySource" && mode !== "queryFiles" && mode !== "queryCheck") ||
+      !sessionId
+    ) {
+      return;
+    }
+    fetchPlan(sessionId);
+  }, [mode, sessionId, fetchPlan]);
 
   // Load latest run when entering or reloading Screen 5 or Screen 8/9 (for take 1 boxes).
   useEffect(() => {
@@ -426,6 +459,7 @@ export default function Workspace({ mode, sessionId = null, promptId = null }) {
       if (result.session && activeSessionIdRef.current === result.session.id) {
         sessionRef.current = result.session;
         setSession(result.session);
+        fetchPlan(result.session.id);
       }
     }).finally(() => {
       inFlightRef.current = Math.max(0, inFlightRef.current - 1);
@@ -456,16 +490,23 @@ export default function Workspace({ mode, sessionId = null, promptId = null }) {
     runImageUpload("shot", shotUpload.failedFiles, { isRetry: true });
   }
 
-  function handleSetShotSheet(fileList) {
+  function handleUploadSheets(fileList) {
     const list = Array.from(fileList || []);
     if (list.length === 0) return;
-    if (list.length > 1) {
-      setSheetError("Choose only one shot division sheet.");
-      return;
+
+    const validFiles = [];
+    const localRejected = [];
+    for (const file of list) {
+      const check = validateSheetFile(file);
+      if (!check.valid) {
+        localRejected.push({ name: file?.name || "file", reason: check.reason });
+      } else {
+        validFiles.push(file);
+      }
     }
-    const check = validateSheetFile(list[0]);
-    if (!check.valid) {
-      setSheetError(formatRejectedMessage([{ name: list[0].name, reason: check.reason }], "sheet"));
+
+    if (validFiles.length === 0) {
+      setSheetError(formatRejectedMessage(localRejected, "sheet"));
       return;
     }
 
@@ -474,20 +515,57 @@ export default function Workspace({ mode, sessionId = null, promptId = null }) {
     enqueueMutation(async () => {
       try {
         const targetId = await ensureSessionId();
-        const result = await setShotSheet(targetId, list);
-        if (result.rejected.length > 0) {
-          setSheetError(formatRejectedMessage(result.rejected, "sheet"));
-          return;
-        }
+        const result = await uploadSheets(targetId, validFiles);
         if (result.session && activeSessionIdRef.current === result.session.id) {
           sessionRef.current = result.session;
           setSession(result.session);
+          await fetchPlan(result.session.id);
+        }
+        const allRejected = [...localRejected, ...(result.rejected || [])];
+        if (allRejected.length > 0) {
+          setSheetError(formatRejectedMessage(allRejected, "sheet"));
         }
       } catch (err) {
-        setSheetError(err?.message || "Could not upload shot division sheet.");
+        setSheetError(err?.message || "Could not upload shot division sheets.");
       }
     }).finally(() => {
       setSheetUploading(false);
+    });
+  }
+
+  function handleLinkSceneMaster(scene, masterId) {
+    const targetId = sessionRef.current?.id || activeSessionIdRef.current;
+    if (!targetId) return;
+    setPlanError("");
+    enqueueMutation(async () => {
+      try {
+        const updated = await linkPlanScene(targetId, scene, masterId);
+        if (activeSessionIdRef.current === targetId) {
+          setPlan(updated);
+        }
+      } catch (err) {
+        if (activeSessionIdRef.current === targetId) {
+          setPlanError(err?.message || "Could not link master shot to scene.");
+        }
+      }
+    });
+  }
+
+  function handleLinkShotFile(number, fileId) {
+    const targetId = sessionRef.current?.id || activeSessionIdRef.current;
+    if (!targetId) return;
+    setPlanError("");
+    enqueueMutation(async () => {
+      try {
+        const updated = await linkPlanShot(targetId, number, fileId);
+        if (activeSessionIdRef.current === targetId) {
+          setPlan(updated);
+        }
+      } catch (err) {
+        if (activeSessionIdRef.current === targetId) {
+          setPlanError(err?.message || "Could not link image to shot.");
+        }
+      }
     });
   }
 
@@ -508,6 +586,7 @@ export default function Workspace({ mode, sessionId = null, promptId = null }) {
         if (result.session && activeSessionIdRef.current === result.session.id) {
           sessionRef.current = result.session;
           setSession(result.session);
+          await fetchPlan(result.session.id);
         }
       } catch (err) {
         setRemoveError(err?.message || "Could not remove file.");
@@ -990,6 +1069,8 @@ export default function Workspace({ mode, sessionId = null, promptId = null }) {
       <QuerySourceView
         key={session.id || "draft"}
         session={session}
+        plan={plan}
+        planError={planError}
         masterUpload={masterUpload}
         sheetUploading={sheetUploading}
         sheetError={sheetError}
@@ -998,7 +1079,8 @@ export default function Workspace({ mode, sessionId = null, promptId = null }) {
         onRename={handleRename}
         onAddMasterShots={handleAddMasterShots}
         onRetryMasterShots={handleRetryMasterShots}
-        onSetShotSheet={handleSetShotSheet}
+        onUploadSheets={handleUploadSheets}
+        onLinkSceneMaster={handleLinkSceneMaster}
         onRemoveFile={handleRemoveFile}
         onContinue={() => {
           if (session.id) navigate(queryFilesRoute(session.id));
@@ -1010,6 +1092,8 @@ export default function Workspace({ mode, sessionId = null, promptId = null }) {
       <QueryFilesView
         key={session.id}
         session={session}
+        plan={plan}
+        planError={planError}
         shotUpload={shotUpload}
         removeError={removeError}
         removingIds={removingIds}
@@ -1020,6 +1104,7 @@ export default function Workspace({ mode, sessionId = null, promptId = null }) {
         onAddShots={handleAddShots}
         onRetryShots={handleRetryShots}
         onRemoveFile={handleRemoveFile}
+        onLinkShotFile={handleLinkShotFile}
         onStartCheck={handleStartCheck}
       />
     );
@@ -1028,6 +1113,7 @@ export default function Workspace({ mode, sessionId = null, promptId = null }) {
       <QueryCheckView
         key={session.id}
         session={session}
+        plan={plan}
         run={run}
         runStatus={runStatus}
         runError={runError}

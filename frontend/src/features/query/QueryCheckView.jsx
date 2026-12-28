@@ -47,12 +47,34 @@ function matchesFilter(result, filter) {
   return verdict === filter;
 }
 
+function formatSheetShotTitle(planShot, fallbackIndex) {
+  if (!planShot) return `Shot ${fallbackIndex + 1}`;
+  const parts = [`Shot ${planShot.number}`];
+  if (planShot.scene != null) parts.push(`Scene ${planShot.scene}`);
+  if (planShot.is_insert) {
+    parts.push("Visual insert");
+  } else if (Array.isArray(planShot.people) && planShot.people.length > 0) {
+    parts.push(planShot.people.join(", "));
+  }
+  return parts.join(", ");
+}
+
+function formatPeopleHint(result) {
+  const expectedCount = result?.expected?.count;
+  const found = result?.people_found;
+  if (expectedCount == null || found == null) return null;
+  const unit = expectedCount === 1 ? "person" : "people";
+  return `Expected ${expectedCount} ${unit}, found ${found}`;
+}
+
 function ShotCard({
   index,
   shot,
+  planShot,
   result,
   masterInfo,
   masterShots,
+  masterById,
   canEdit,
   ticked,
   onToggleTick,
@@ -65,6 +87,12 @@ function ShotCard({
   const info = verdictInfo(result);
   const isWaiting = !result || result.status === "waiting";
   const isFailed = result?.status === "failed";
+  const peopleHint = formatPeopleHint(result);
+  const sorterHintName =
+    result?.sorter_hint?.master_id != null
+      ? masterById.get(result.sorter_hint.master_id)?.name ?? result.sorter_hint.master_id
+      : null;
+  const shotLabel = planShot ? formatSheetShotTitle(planShot, index) : `Shot ${index + 1}`;
 
   return (
     <article
@@ -73,7 +101,7 @@ function ShotCard({
     >
       <DetectionBoxImage
         src={shot.url}
-        alt={`Shot ${index + 1}: ${shot.name}`}
+        alt={`${shotLabel}: ${shot.name}`}
         width={result?.width}
         height={result?.height}
         detections={result?.detections}
@@ -93,11 +121,11 @@ function ShotCard({
                 type="checkbox"
                 checked={ticked}
                 onChange={() => onToggleTick(shot.id)}
-                aria-label={`Select Shot ${index + 1} for redo`}
+                aria-label={`Select ${shotLabel} for redo`}
                 className="h-4 w-4 cursor-pointer rounded border-line bg-ink accent-[#E9A13B]"
               />
               <span className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-muted">
-                Shot {index + 1}
+                {shotLabel}
               </span>
             </label>
             <h3 className="truncate text-[14px] font-medium text-ivory">{shot.name}</h3>
@@ -112,6 +140,10 @@ function ShotCard({
             {isWaiting ? "Waiting" : info.label}
           </span>
         </div>
+
+        {peopleHint ? (
+          <p className="text-[12.5px] text-muted">{peopleHint}</p>
+        ) : null}
 
         {isFailed ? (
           <p
@@ -146,6 +178,11 @@ function ShotCard({
             <span className={masterInfo.needsPicker ? "text-amber-soft" : "text-ivory"}>
               {masterInfo.text}
             </span>
+            {sorterHintName ? (
+              <span className="text-[12px] text-muted">
+                (Sorter suggests: {sorterHintName})
+              </span>
+            ) : null}
             {masterInfo.sortNote ? (
               <span className="text-[12px] text-muted">{masterInfo.sortNote}</span>
             ) : null}
@@ -211,6 +248,7 @@ function ShotCard({
 
 export default function QueryCheckView({
   session,
+  plan,
   run,
   runStatus,
   runError,
@@ -239,15 +277,52 @@ export default function QueryCheckView({
     (Array.isArray(run?.results) ? run.results : []).map((r) => [r.file_id, r]),
   );
 
-  const orderedRows = session.shots.map((shot, index) => {
-    const result = resultByFileId.get(shot.id) ?? null;
-    return {
-      index,
-      shot,
-      result,
-      masterInfo: resolveMasterDisplay(result, masterById),
-    };
-  });
+  const shotById = new Map(session.shots.map((s) => [s.id, s]));
+  const planNewShots = Array.isArray(plan?.shots)
+    ? plan.shots.filter((ps) => ps.reuse_of == null && ps.file_id && shotById.has(ps.file_id))
+    : [];
+  const hasLinkedPlan = planNewShots.length > 0;
+  const linkedFileIds = new Set(planNewShots.map((ps) => ps.file_id));
+
+  const orderedRows = hasLinkedPlan
+    ? [
+        ...planNewShots.map((planShot, idx) => {
+          const shot = shotById.get(planShot.file_id);
+          const result = resultByFileId.get(shot.id) ?? null;
+          return {
+            index: idx,
+            shot,
+            planShot,
+            inSheet: true,
+            result,
+            masterInfo: resolveMasterDisplay(result, masterById),
+          };
+        }),
+        ...session.shots
+          .filter((shot) => !linkedFileIds.has(shot.id))
+          .map((shot, idx) => {
+            const result = resultByFileId.get(shot.id) ?? null;
+            return {
+              index: planNewShots.length + idx,
+              shot,
+              planShot: null,
+              inSheet: false,
+              result,
+              masterInfo: resolveMasterDisplay(result, masterById),
+            };
+          }),
+      ]
+    : session.shots.map((shot, index) => {
+        const result = resultByFileId.get(shot.id) ?? null;
+        return {
+          index,
+          shot,
+          planShot: null,
+          inSheet: true,
+          result,
+          masterInfo: resolveMasterDisplay(result, masterById),
+        };
+      });
 
   const counts = {
     all: orderedRows.length,
@@ -532,15 +607,66 @@ export default function QueryCheckView({
                   <div className="rounded-xl border border-line bg-panel px-6 py-10 text-center">
                     <p className="text-[13.5px] text-muted">No shots match this filter.</p>
                   </div>
+                ) : hasLinkedPlan ? (
+                  <>
+                    {visibleRows
+                      .filter((row) => row.inSheet)
+                      .map(({ index, shot, planShot, result, masterInfo }) => (
+                        <ShotCard
+                          key={shot.id}
+                          index={index}
+                          shot={shot}
+                          planShot={planShot}
+                          result={result}
+                          masterInfo={masterInfo}
+                          masterShots={session.masterShots}
+                          masterById={masterById}
+                          canEdit={canEdit}
+                          ticked={tickedIds.has(shot.id)}
+                          onToggleTick={toggleTick}
+                          saveError={resultErrors[shot.id] || ""}
+                          onUpdateResult={onUpdateResult}
+                        />
+                      ))}
+
+                    {visibleRows.some((row) => !row.inSheet) ? (
+                      <div className="flex flex-col gap-4 pt-2">
+                        <h2 className="border-b border-line/60 pb-2 font-mono text-[11px] uppercase tracking-[0.16em] text-muted">
+                          Not in the sheet
+                        </h2>
+                        {visibleRows
+                          .filter((row) => !row.inSheet)
+                          .map(({ index, shot, planShot, result, masterInfo }) => (
+                            <ShotCard
+                              key={shot.id}
+                              index={index}
+                              shot={shot}
+                              planShot={planShot}
+                              result={result}
+                              masterInfo={masterInfo}
+                              masterShots={session.masterShots}
+                              masterById={masterById}
+                              canEdit={canEdit}
+                              ticked={tickedIds.has(shot.id)}
+                              onToggleTick={toggleTick}
+                              saveError={resultErrors[shot.id] || ""}
+                              onUpdateResult={onUpdateResult}
+                            />
+                          ))}
+                      </div>
+                    ) : null}
+                  </>
                 ) : (
-                  visibleRows.map(({ index, shot, result, masterInfo }) => (
+                  visibleRows.map(({ index, shot, planShot, result, masterInfo }) => (
                     <ShotCard
                       key={shot.id}
                       index={index}
                       shot={shot}
+                      planShot={planShot}
                       result={result}
                       masterInfo={masterInfo}
                       masterShots={session.masterShots}
+                      masterById={masterById}
                       canEdit={canEdit}
                       ticked={tickedIds.has(shot.id)}
                       onToggleTick={toggleTick}
@@ -582,7 +708,7 @@ export default function QueryCheckView({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-line/50">
-                      {orderedRows.map(({ index, shot, result, masterInfo }) => {
+                      {orderedRows.map(({ index, shot, planShot, result, masterInfo }) => {
                         const info = verdictInfo(result);
                         const isWaiting = !result || result.status === "waiting";
                         return (
@@ -593,7 +719,7 @@ export default function QueryCheckView({
                           >
                             <td className="whitespace-nowrap px-5 py-3 text-ivory">
                               <span className="mr-2 font-mono text-[10px] text-muted">
-                                {index + 1}
+                                {planShot ? `Shot ${planShot.number}` : index + 1}
                               </span>
                               {shot.name}
                             </td>

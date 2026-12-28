@@ -32,8 +32,16 @@ function BackIcon() {
   );
 }
 
+const SHEET_FILTERS = [
+  { value: "all_new", label: "All new" },
+  { value: "missing", label: "Missing" },
+  { value: "linked", label: "Linked" },
+];
+
 export default function QueryFilesView({
   session,
+  plan,
+  planError,
   shotUpload,
   removeError,
   removingIds,
@@ -44,6 +52,7 @@ export default function QueryFilesView({
   onAddShots,
   onRetryShots,
   onRemoveFile,
+  onLinkShotFile,
   onStartCheck,
 }) {
   const uploadInputId = useId();
@@ -52,10 +61,55 @@ export default function QueryFilesView({
 
   const [dragging, setDragging] = useState(false);
   const [chatText, setChatText] = useState("");
+  const [sheetFilter, setSheetFilter] = useState("all_new");
+  const [expandedReuses, setExpandedReuses] = useState(() => new Set());
 
   const rejectedMsg = formatRejectedMessage(shotUpload.rejected, "image");
   const hasFailed = shotUpload.failedFiles.length > 0;
   const canStartCheck = session.shots.length > 0 && !startingRun;
+
+  const planShots = Array.isArray(plan?.shots) ? plan.shots : [];
+  const hasSheetShots = planShots.length > 0;
+  const newPlanShots = planShots.filter((s) => s.reuse_of == null);
+  const newShotNumbers = new Set(newPlanShots.map((s) => s.number));
+  const reusedBySource = new Map();
+  const orphanReuses = [];
+  for (const shot of planShots) {
+    if (shot.reuse_of == null) continue;
+    if (newShotNumbers.has(shot.reuse_of)) {
+      const bucket = reusedBySource.get(shot.reuse_of) || [];
+      bucket.push(shot);
+      reusedBySource.set(shot.reuse_of, bucket);
+    } else {
+      orphanReuses.push(shot);
+    }
+  }
+  const fileById = new Map(session.shots.map((f) => [f.id, f]));
+  const shotOwnerByFileId = new Map();
+  for (const shot of newPlanShots) {
+    if (shot.file_id) shotOwnerByFileId.set(shot.file_id, shot.number);
+  }
+  const linkedNewCount = newPlanShots.filter((s) => Boolean(s.file_id)).length;
+  const missingNewCount = newPlanShots.length - linkedNewCount;
+  const filterCounts = {
+    all_new: newPlanShots.length,
+    missing: missingNewCount,
+    linked: linkedNewCount,
+  };
+  const visibleNewShots = newPlanShots.filter((shot) => {
+    if (sheetFilter === "missing") return !shot.file_id;
+    if (sheetFilter === "linked") return Boolean(shot.file_id);
+    return true;
+  });
+
+  function toggleReuseFold(sourceNum) {
+    setExpandedReuses((prev) => {
+      const next = new Set(prev);
+      if (next.has(sourceNum)) next.delete(sourceNum);
+      else next.add(sourceNum);
+      return next;
+    });
+  }
 
   function handleChatSubmit(event) {
     event.preventDefault();
@@ -271,6 +325,232 @@ export default function QueryFilesView({
             </button>
           </div>
         </section>
+
+        {hasSheetShots ? (
+          <section
+            aria-labelledby="shots-from-sheet-heading"
+            className="shrink-0 rounded-xl border border-line bg-panel p-5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2
+                  id="shots-from-sheet-heading"
+                  className="text-[15px] font-medium text-ivory"
+                >
+                  Shots from the sheet
+                </h2>
+                <p className="mt-0.5 text-[12px] text-muted">
+                  {plan?.counts?.total ?? planShots.length} total: {newPlanShots.length} new,{" "}
+                  {plan?.counts?.reuse ?? 0} reused, {linkedNewCount} linked, {missingNewCount}{" "}
+                  missing
+                </p>
+              </div>
+
+              <div
+                className="flex flex-wrap items-center gap-2"
+                role="tablist"
+                aria-label="Filter sheet shots"
+              >
+                {SHEET_FILTERS.map((opt) => {
+                  const active = sheetFilter === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setSheetFilter(opt.value)}
+                      className={[
+                        "rounded-full border px-3 py-1 font-mono text-[10px] uppercase tracking-[0.14em] transition",
+                        active
+                          ? "border-amber/60 bg-amber/15 text-amber-soft"
+                          : "border-line bg-ink text-muted hover:border-ivory/30 hover:text-ivory",
+                      ].join(" ")}
+                    >
+                      {opt.label} ({filterCounts[opt.value]})
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {planError ? (
+              <p
+                role="alert"
+                className="mt-3 rounded-lg border border-ember/40 bg-ember/10 px-3 py-2 text-[12.5px] text-ember"
+              >
+                {planError}
+              </p>
+            ) : null}
+
+            {visibleNewShots.length === 0 ? (
+              <p className="mt-4 text-center text-[13px] text-muted">
+                No shots match this filter.
+              </p>
+            ) : (
+              <ul className="mt-4 flex flex-col gap-2.5">
+                {visibleNewShots.map((shot) => {
+                  const linkedFile = shot.file_id ? fileById.get(shot.file_id) : null;
+                  const suggestedFile =
+                    !linkedFile && shot.suggested_file_id
+                      ? fileById.get(shot.suggested_file_id)
+                      : null;
+                  const reuses = reusedBySource.get(shot.number) || [];
+                  const expanded = expandedReuses.has(shot.number);
+                  const whoLabel = shot.is_insert
+                    ? "Visual insert"
+                    : shot.people?.length > 0
+                      ? shot.people.join(", ")
+                      : "No people listed";
+                  return (
+                    <li
+                      key={shot.number}
+                      className="rounded-lg border border-line bg-ink px-4 py-3"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="flex min-w-0 flex-1 items-start gap-3">
+                          <div className="h-12 w-16 shrink-0 overflow-hidden rounded border border-line bg-raised">
+                            {linkedFile?.url ? (
+                              <img
+                                src={linkedFile.url}
+                                alt={linkedFile.name}
+                                loading="lazy"
+                                className="h-full w-full object-cover"
+                              />
+                            ) : (
+                              <div className="flex h-full w-full items-center justify-center font-mono text-[9px] uppercase tracking-[0.08em] text-muted">
+                                Missing
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-mono text-[11px] font-medium text-ivory">
+                                Shot {shot.number}
+                              </span>
+                              {shot.scene != null ? (
+                                <span className="font-mono text-[10px] text-muted">
+                                  Scene {shot.scene}
+                                </span>
+                              ) : null}
+                              <span className="text-[12.5px] text-ivory/90">{whoLabel}</span>
+                              {!linkedFile ? (
+                                <span className="rounded-full border border-line bg-raised px-2 py-0.5 font-mono text-[9px] uppercase tracking-[0.12em] text-muted">
+                                  Missing
+                                </span>
+                              ) : null}
+                            </div>
+                            {shot.line ? (
+                              <p className="mt-1 line-clamp-2 text-[12px] text-muted">
+                                {shot.line}
+                              </p>
+                            ) : null}
+
+                            {suggestedFile ? (
+                              <div className="mt-2 flex flex-wrap items-center gap-2 text-[12px]">
+                                <span className="text-amber-soft">
+                                  Suggested: {suggestedFile.name}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => onLinkShotFile(shot.number, suggestedFile.id)}
+                                  className="rounded border border-amber/60 bg-amber/15 px-2.5 py-0.5 font-mono text-[9.5px] uppercase tracking-[0.14em] text-amber-soft transition hover:bg-amber/25"
+                                >
+                                  Accept
+                                </button>
+                              </div>
+                            ) : null}
+                          </div>
+                        </div>
+
+                        <div className="shrink-0">
+                          <label htmlFor={`plan-shot-${shot.number}`} className="sr-only">
+                            Link image for Shot {shot.number}
+                          </label>
+                          <select
+                            id={`plan-shot-${shot.number}`}
+                            value={shot.file_id ?? ""}
+                            onChange={(event) =>
+                              onLinkShotFile(shot.number, event.target.value || null)
+                            }
+                            className="max-w-[230px] rounded-lg border border-line bg-raised px-2.5 py-1.5 text-[12px] text-ivory focus:border-amber/60 focus:outline-none"
+                          >
+                            <option value="">Missing (unlinked)</option>
+                            {session.shots.map((file) => {
+                              const owner = shotOwnerByFileId.get(file.id);
+                              const usedElsewhere = owner != null && owner !== shot.number;
+                              return (
+                                <option
+                                  key={file.id}
+                                  value={file.id}
+                                  disabled={usedElsewhere}
+                                >
+                                  {file.name}
+                                  {usedElsewhere ? ` (Shot ${owner})` : ""}
+                                </option>
+                              );
+                            })}
+                          </select>
+                        </div>
+                      </div>
+
+                      {reuses.length > 0 ? (
+                        <div className="mt-2.5 border-t border-line/50 pt-2">
+                          <button
+                            type="button"
+                            onClick={() => toggleReuseFold(shot.number)}
+                            className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-muted transition hover:text-ivory"
+                          >
+                            {expanded ? "Hide" : "Show"} {reuses.length} reused{" "}
+                            {reuses.length === 1 ? "shot" : "shots"}
+                          </button>
+                          {expanded ? (
+                            <ul className="mt-2 space-y-1.5 border-l border-line pl-3">
+                              {reuses.map((reuse) => (
+                                <li
+                                  key={reuse.number}
+                                  className="flex flex-wrap items-baseline gap-2 text-[12px] text-muted"
+                                >
+                                  <span className="font-mono text-[10.5px] text-ivory/80">
+                                    Shot {reuse.number}
+                                  </span>
+                                  {reuse.scene != null ? (
+                                    <span>Scene {reuse.scene}</span>
+                                  ) : null}
+                                  <span>
+                                    {reuse.is_insert
+                                      ? "Visual insert"
+                                      : reuse.people?.join(", ") || ""}
+                                  </span>
+                                  <span className="text-[11px] text-muted/80">
+                                    (uses Shot {shot.number})
+                                  </span>
+                                  {reuse.line ? (
+                                    <span className="w-full truncate text-[11.5px] text-muted/80">
+                                      {reuse.line}
+                                    </span>
+                                  ) : null}
+                                </li>
+                              ))}
+                            </ul>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+
+            {orphanReuses.length > 0 ? (
+              <div className="mt-3 rounded-lg border border-amber/40 bg-amber/10 px-3 py-2 text-[12px] text-amber-soft">
+                Reused shots referencing a missing or reused shot:{" "}
+                {orphanReuses.map((s) => `Shot ${s.number} → #${s.reuse_of}`).join(", ")}
+              </div>
+            ) : null}
+          </section>
+        ) : null}
 
         {/* Bottom: Chat input (Send starts the check, even with empty text) */}
         <section aria-label="Start check" className="shrink-0">

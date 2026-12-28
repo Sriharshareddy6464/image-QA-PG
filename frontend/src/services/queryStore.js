@@ -37,6 +37,7 @@ function normalizeSession(raw) {
       ? raw.master_shots.map(normalizeFile)
       : [],
     shotSheet: raw.shot_sheet ? normalizeFile(raw.shot_sheet) : null,
+    masterSheet: raw.master_sheet ? normalizeFile(raw.master_sheet) : null,
     shots: Array.isArray(raw.shots) ? raw.shots.map(normalizeFile) : [],
   };
 }
@@ -284,6 +285,72 @@ export async function setShotSheet(sessionId, fileOrList) {
     sheet: session?.shotSheet ?? null,
     rejected: [],
   };
+}
+
+export async function uploadSheets(sessionId, files) {
+  const list = Array.from(files || []);
+  const validFiles = [];
+  const rejected = [];
+
+  for (const file of list) {
+    const check = validateSheetFile(file);
+    if (!check.valid) {
+      rejected.push({ name: file?.name || "file", reason: check.reason });
+    } else {
+      validFiles.push(file);
+    }
+  }
+
+  if (validFiles.length === 0) {
+    return { session: null, added: [], rejected };
+  }
+
+  const form = new FormData();
+  for (const file of validFiles) {
+    form.append("files", file);
+  }
+
+  const data = await request(`/${encodeURIComponent(sessionId)}/sheets`, {
+    method: "POST",
+    body: form,
+  });
+  const session = normalizeSession(data?.session);
+  const added = Array.isArray(data?.added)
+    ? data.added.map((item) => ({
+        file: normalizeFile(item.file),
+        type: item.type,
+      }))
+    : [];
+  const serverRejected = Array.isArray(data?.rejected) ? data.rejected : [];
+  return {
+    session,
+    added,
+    rejected: [...rejected, ...serverRejected],
+  };
+}
+
+export async function getPlan(sessionId) {
+  return request(`/${encodeURIComponent(sessionId)}/plan`);
+}
+
+export async function linkPlanScene(sessionId, scene, masterId) {
+  return request(
+    `/${encodeURIComponent(sessionId)}/plan/scenes/${encodeURIComponent(scene)}`,
+    {
+      method: "PATCH",
+      ...jsonBody({ master_id: masterId || null }),
+    },
+  );
+}
+
+export async function linkPlanShot(sessionId, number, fileId) {
+  return request(
+    `/${encodeURIComponent(sessionId)}/plan/shots/${encodeURIComponent(number)}`,
+    {
+      method: "PATCH",
+      ...jsonBody({ file_id: fileId || null }),
+    },
+  );
 }
 
 export async function removeFile(sessionId, fileId) {
