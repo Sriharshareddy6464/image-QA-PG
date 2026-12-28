@@ -62,7 +62,7 @@ def main() -> None:
     check("POST creates a 201 session with the default title", created_response.status_code == 201 and created_response.json()["title"] == "Untitled query session")
     session = created_response.json()
     session_id = session["id"]
-    check("created session exposes contract fields and empty file groups", set(session) == {"id", "title", "created_at", "updated_at", "master_shots", "shot_sheet", "shots"} and session["master_shots"] == [] and session["shot_sheet"] is None and session["shots"] == [])
+    check("created session exposes contract fields and empty file groups", set(session) == {"id", "title", "created_at", "updated_at", "master_shots", "shot_sheet", "master_sheet", "shots"} and session["master_shots"] == [] and session["shot_sheet"] is None and session["master_sheet"] is None and session["shots"] == [])
     check("GET unknown session is 404 JSON detail", client.get("/api/query-sessions/missing").status_code == 404)
 
     renamed = client.patch(f"/api/query-sessions/{session_id}", json={"title": "  Night exterior  "})

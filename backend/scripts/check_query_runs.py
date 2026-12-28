@@ -137,7 +137,7 @@ def main() -> None:
     completed = client.get(f"/api/query-sessions/{session['id']}/runs/latest").json()
     check("run completes with upload-ordered detections", completed["status"] == "done" and completed["done"] == 2 and [item["file_id"] for item in completed["results"]] == [item["id"] for item in uploaded])
     result = completed["results"][0]
-    check("result has exact fields and clamps normalized xywh box", set(result) == {"file_id", "status", "error", "width", "height", "detections", "master_id", "sort_status", "sort_reason", "not_detected", "verdict", "reason"} and result["status"] == "done" and result["width"] == 30 and result["height"] == 20 and result["detections"][0]["box"] == [0.0, 0.25, 1.0, 0.75] and 0 <= result["detections"][0]["score"] <= 1)
+    check("result has exact fields and clamps normalized xywh box", set(result) == {"file_id", "status", "error", "width", "height", "detections", "master_id", "sort_status", "sort_reason", "master_source", "sorter_hint", "expected", "people_found", "not_detected", "verdict", "reason"} and result["status"] == "done" and result["width"] == 30 and result["height"] == 20 and result["detections"][0]["box"] == [0.0, 0.25, 1.0, 0.75] and 0 <= result["detections"][0]["score"] <= 1)
     check("runs without master shots leave master, sort status, sort reason and reason null", all(item["master_id"] is None and item["sort_status"] is None and item["sort_reason"] is None and item["reason"] is None for item in completed["results"]))
 
     sorted_session = client.post("/api/query-sessions", json={}).json()
