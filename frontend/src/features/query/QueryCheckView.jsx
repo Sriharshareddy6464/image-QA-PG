@@ -47,8 +47,7 @@ function matchesFilter(result, filter) {
   return verdict === filter;
 }
 
-function formatSheetShotTitle(planShot, fallbackIndex) {
-  if (!planShot) return `Shot ${fallbackIndex + 1}`;
+function formatSheetShotTitle(planShot) {
   const parts = [`Shot ${planShot.number}`];
   if (planShot.scene != null) parts.push(`Scene ${planShot.scene}`);
   if (planShot.is_insert) {
@@ -68,9 +67,9 @@ function formatPeopleHint(result) {
 }
 
 function ShotCard({
-  index,
   shot,
-  planShot,
+  shortLabel,
+  fullLabel,
   result,
   masterInfo,
   masterShots,
@@ -92,7 +91,6 @@ function ShotCard({
     result?.sorter_hint?.master_id != null
       ? masterById.get(result.sorter_hint.master_id)?.name ?? result.sorter_hint.master_id
       : null;
-  const shotLabel = planShot ? formatSheetShotTitle(planShot, index) : `Shot ${index + 1}`;
 
   return (
     <article
@@ -101,7 +99,7 @@ function ShotCard({
     >
       <DetectionBoxImage
         src={shot.url}
-        alt={`${shotLabel}: ${shot.name}`}
+        alt={`${fullLabel}: ${shot.name}`}
         width={result?.width}
         height={result?.height}
         detections={result?.detections}
@@ -121,11 +119,11 @@ function ShotCard({
                 type="checkbox"
                 checked={ticked}
                 onChange={() => onToggleTick(shot.id)}
-                aria-label={`Select ${shotLabel} for redo`}
+                aria-label={`Select ${shortLabel} for redo`}
                 className="h-4 w-4 cursor-pointer rounded border-line bg-ink accent-[#E9A13B]"
               />
               <span className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-muted">
-                {shotLabel}
+                {fullLabel}
               </span>
             </label>
             <h3 className="truncate text-[14px] font-medium text-ivory">{shot.name}</h3>
@@ -190,7 +188,7 @@ function ShotCard({
             {canEdit && masterShots.length > 0 && masterInfo.needsPicker ? (
               <>
                 <label htmlFor={masterSelectId} className="sr-only">
-                  Choose master for Shot {index + 1}
+                  Choose master for {shortLabel}
                 </label>
                 <select
                   id={masterSelectId}
@@ -215,7 +213,7 @@ function ShotCard({
           {canEdit ? (
             <VerdictButtons
               value={result?.verdict ?? null}
-              ariaLabel={`Judge Shot ${index + 1}`}
+              ariaLabel={`Judge ${shortLabel}`}
               onSelect={(nextVerdict) =>
                 onUpdateResult(shot.id, { verdict: nextVerdict })
               }
@@ -278,13 +276,13 @@ export default function QueryCheckView({
   );
 
   const shotById = new Map(session.shots.map((s) => [s.id, s]));
-  const planNewShots = Array.isArray(plan?.shots)
+  const hasSheetPlan = Array.isArray(plan?.shots) && plan.shots.length > 0;
+  const planNewShots = hasSheetPlan
     ? plan.shots.filter((ps) => ps.reuse_of == null && ps.file_id && shotById.has(ps.file_id))
     : [];
-  const hasLinkedPlan = planNewShots.length > 0;
   const linkedFileIds = new Set(planNewShots.map((ps) => ps.file_id));
 
-  const orderedRows = hasLinkedPlan
+  const orderedRows = hasSheetPlan
     ? [
         ...planNewShots.map((planShot, idx) => {
           const shot = shotById.get(planShot.file_id);
@@ -293,6 +291,8 @@ export default function QueryCheckView({
             index: idx,
             shot,
             planShot,
+            shortLabel: `Shot ${planShot.number}`,
+            fullLabel: formatSheetShotTitle(planShot),
             inSheet: true,
             result,
             masterInfo: resolveMasterDisplay(result, masterById),
@@ -302,10 +302,13 @@ export default function QueryCheckView({
           .filter((shot) => !linkedFileIds.has(shot.id))
           .map((shot, idx) => {
             const result = resultByFileId.get(shot.id) ?? null;
+            const extraLabel = `Extra ${idx + 1}`;
             return {
               index: planNewShots.length + idx,
               shot,
               planShot: null,
+              shortLabel: extraLabel,
+              fullLabel: extraLabel,
               inSheet: false,
               result,
               masterInfo: resolveMasterDisplay(result, masterById),
@@ -314,10 +317,13 @@ export default function QueryCheckView({
       ]
     : session.shots.map((shot, index) => {
         const result = resultByFileId.get(shot.id) ?? null;
+        const label = `Shot ${index + 1}`;
         return {
           index,
           shot,
           planShot: null,
+          shortLabel: label,
+          fullLabel: label,
           inSheet: true,
           result,
           masterInfo: resolveMasterDisplay(result, masterById),
@@ -529,9 +535,9 @@ export default function QueryCheckView({
                     role="list"
                     aria-label="Shot status bar"
                   >
-                    {orderedRows.map(({ index, shot, result }) => {
+                    {orderedRows.map(({ shot, shortLabel, result }) => {
                       const info = verdictInfo(result);
-                      const label = `Shot ${index + 1}: ${
+                      const label = `${shortLabel}: ${
                         result?.status === "waiting" || !result ? "Not judged yet" : info.label
                       }`;
                       return (
@@ -607,16 +613,16 @@ export default function QueryCheckView({
                   <div className="rounded-xl border border-line bg-panel px-6 py-10 text-center">
                     <p className="text-[13.5px] text-muted">No shots match this filter.</p>
                   </div>
-                ) : hasLinkedPlan ? (
+                ) : hasSheetPlan ? (
                   <>
                     {visibleRows
                       .filter((row) => row.inSheet)
-                      .map(({ index, shot, planShot, result, masterInfo }) => (
+                      .map(({ shot, shortLabel, fullLabel, result, masterInfo }) => (
                         <ShotCard
                           key={shot.id}
-                          index={index}
                           shot={shot}
-                          planShot={planShot}
+                          shortLabel={shortLabel}
+                          fullLabel={fullLabel}
                           result={result}
                           masterInfo={masterInfo}
                           masterShots={session.masterShots}
@@ -636,12 +642,12 @@ export default function QueryCheckView({
                         </h2>
                         {visibleRows
                           .filter((row) => !row.inSheet)
-                          .map(({ index, shot, planShot, result, masterInfo }) => (
+                          .map(({ shot, shortLabel, fullLabel, result, masterInfo }) => (
                             <ShotCard
                               key={shot.id}
-                              index={index}
                               shot={shot}
-                              planShot={planShot}
+                              shortLabel={shortLabel}
+                              fullLabel={fullLabel}
                               result={result}
                               masterInfo={masterInfo}
                               masterShots={session.masterShots}
@@ -657,12 +663,12 @@ export default function QueryCheckView({
                     ) : null}
                   </>
                 ) : (
-                  visibleRows.map(({ index, shot, planShot, result, masterInfo }) => (
+                  visibleRows.map(({ shot, shortLabel, fullLabel, result, masterInfo }) => (
                     <ShotCard
                       key={shot.id}
-                      index={index}
                       shot={shot}
-                      planShot={planShot}
+                      shortLabel={shortLabel}
+                      fullLabel={fullLabel}
                       result={result}
                       masterInfo={masterInfo}
                       masterShots={session.masterShots}
@@ -708,7 +714,7 @@ export default function QueryCheckView({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-line/50">
-                      {orderedRows.map(({ index, shot, planShot, result, masterInfo }) => {
+                      {orderedRows.map(({ shot, shortLabel, result, masterInfo }) => {
                         const info = verdictInfo(result);
                         const isWaiting = !result || result.status === "waiting";
                         return (
@@ -719,7 +725,7 @@ export default function QueryCheckView({
                           >
                             <td className="whitespace-nowrap px-5 py-3 text-ivory">
                               <span className="mr-2 font-mono text-[10px] text-muted">
-                                {planShot ? `Shot ${planShot.number}` : index + 1}
+                                {shortLabel}
                               </span>
                               {shot.name}
                             </td>

@@ -359,6 +359,49 @@ def run_checks() -> int:
         ptext,
     )
 
+    # FIX 3: PUT /shot-sheet rejects dialogue/master sheets with 415 keeping old file & plan;
+    # non-parseable accepted files (e.g. md or unparseable xlsx) replace file and clear old production plan.
+    prev_sheet_id = client.get(f"/api/query-sessions/{sid}").json()["shot_sheet"]["id"]
+    put_dlg = client.put(
+        f"/api/query-sessions/{sid}/shot-sheet",
+        files={"file": ("audio.xlsx", dialogue_xlsx, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+    )
+    c.check(
+        "PUT /shot-sheet rejects dialogue sheet with 415",
+        put_dlg.status_code == 415 and put_dlg.json().get("detail") == DIALOGUE_SHEET_MESSAGE,
+        str(put_dlg.text),
+    )
+    c.check(
+        "PUT /shot-sheet dialogue rejection keeps old file and plan",
+        client.get(f"/api/query-sessions/{sid}").json()["shot_sheet"]["id"] == prev_sheet_id
+        and len(client.get(f"/api/query-sessions/{sid}/plan").json()["shots"]) == 4,
+    )
+    put_mst = client.put(
+        f"/api/query-sessions/{sid}/shot-sheet",
+        files={"file": ("master.xlsx", master_xlsx, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+    )
+    c.check(
+        "PUT /shot-sheet rejects master sheet with 415",
+        put_mst.status_code == 415 and "master" in put_mst.json().get("detail", "").lower(),
+        str(put_mst.text),
+    )
+    c.check(
+        "PUT /shot-sheet master rejection keeps old file and plan",
+        client.get(f"/api/query-sessions/{sid}").json()["shot_sheet"]["id"] == prev_sheet_id
+        and len(client.get(f"/api/query-sessions/{sid}/plan").json()["shots"]) == 4,
+    )
+    put_bad_xlsx = client.put(
+        f"/api/query-sessions/{sid}/shot-sheet",
+        files={"file": ("notes.xlsx", b"not a valid workbook", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+    )
+    c.check("PUT /shot-sheet accepts unparseable xlsx and clears old production plan", put_bad_xlsx.status_code == 200 and len(client.get(f"/api/query-sessions/{sid}/plan").json()["shots"]) == 0)
+
+    # Restore valid CSV production sheet, then verify PUT with txt clears plan too.
+    client.put(f"/api/query-sessions/{sid}/shot-sheet", files={"file": ("shots_v3.csv", prod_csv, "text/csv")})
+    c.check("PUT /shot-sheet valid CSV populates plan", len(client.get(f"/api/query-sessions/{sid}/plan").json()["shots"]) == 4)
+    put_txt = client.put(f"/api/query-sessions/{sid}/shot-sheet", files={"file": ("notes.txt", b"plain notes", "text/plain")})
+    c.check("PUT /shot-sheet txt replaces file and clears old production plan", put_txt.status_code == 200 and put_txt.json()["shot_sheet"]["name"] == "notes.txt" and len(client.get(f"/api/query-sessions/{sid}/plan").json()["shots"]) == 0)
+
     # Deleting production sheet clears shots plan
     sheet_id = client.get(f"/api/query-sessions/{sid}").json()["shot_sheet"]["id"]
     del_res = client.delete(f"/api/query-sessions/{sid}/files/{sheet_id}")

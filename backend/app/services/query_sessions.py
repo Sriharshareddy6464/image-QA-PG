@@ -400,6 +400,18 @@ class QuerySessionStore:
     def file_path(self, record: QuerySessionFileRecord) -> Path:
         return self._file_path(record)
 
+    def clear_production_plan(self, session_id: str) -> None:
+        with self._lock, self._factory.begin() as session:
+            session.execute(
+                delete(QueryPlanProblemRow).where(
+                    QueryPlanProblemRow.session_id == session_id,
+                    QueryPlanProblemRow.sheet == "production",
+                )
+            )
+            session.execute(
+                delete(QueryPlanShotRow).where(QueryPlanShotRow.session_id == session_id)
+            )
+
     def remove_file(self, session_id: str, file_id: str) -> bool:
         with self._lock:
             record = self.file(session_id, file_id)

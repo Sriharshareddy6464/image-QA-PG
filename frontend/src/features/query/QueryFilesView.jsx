@@ -152,8 +152,8 @@ export default function QueryFilesView({
         </button>
       </div>
 
-      {/* Three vertical bands */}
-      <div className="flex min-h-0 flex-1 flex-col justify-between gap-6 overflow-y-auto px-8 py-6">
+      {/* Scrollable middle bands */}
+      <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-8 py-6">
         {/* Top third: Files to check strip */}
         <section
           aria-labelledby="files-to-check-heading"
@@ -551,39 +551,42 @@ export default function QueryFilesView({
             ) : null}
           </section>
         ) : null}
-
-        {/* Bottom: Chat input (Send starts the check, even with empty text) */}
-        <section aria-label="Start check" className="shrink-0">
-          <form onSubmit={handleChatSubmit} className="mx-auto flex max-w-3xl items-center gap-3">
-            <label htmlFor={chatInputId} className="sr-only">
-              Note for check
-            </label>
-            <input
-              id={chatInputId}
-              type="text"
-              disabled={startingRun}
-              value={chatText}
-              onChange={(event) => {
-                setChatText(event.target.value);
-              }}
-              placeholder="Type here"
-              className="min-w-0 flex-1 rounded-xl border border-line bg-panel px-4 py-3 text-[14px] text-ivory placeholder:text-muted/70 focus:border-amber/60 focus:outline-none disabled:opacity-60"
-            />
-            <button
-              type="submit"
-              disabled={!canStartCheck}
-              className="shrink-0 rounded-xl border border-line bg-raised px-5 py-3 font-mono text-[10px] uppercase tracking-[0.16em] text-ivory transition hover:border-amber/60 hover:text-amber disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {startingRun ? "Starting..." : "Send"}
-            </button>
-          </form>
-          {startRunError ? (
-            <p role="alert" className="mx-auto mt-2 max-w-3xl text-center text-[12px] text-ember">
-              {startRunError}
-            </p>
-          ) : null}
-        </section>
       </div>
+
+      {/* Pinned bottom bar: always visible outside the scrolling area */}
+      <section
+        aria-label="Start check"
+        className="shrink-0 border-t border-line/60 bg-ink/90 px-8 py-3.5"
+      >
+        <form onSubmit={handleChatSubmit} className="mx-auto flex max-w-3xl items-center gap-3">
+          <label htmlFor={chatInputId} className="sr-only">
+            Note for check
+          </label>
+          <input
+            id={chatInputId}
+            type="text"
+            disabled={startingRun}
+            value={chatText}
+            onChange={(event) => {
+              setChatText(event.target.value);
+            }}
+            placeholder="Type here"
+            className="min-w-0 flex-1 rounded-xl border border-line bg-panel px-4 py-2.5 text-[14px] text-ivory placeholder:text-muted/70 focus:border-amber/60 focus:outline-none disabled:opacity-60"
+          />
+          <button
+            type="submit"
+            disabled={!canStartCheck}
+            className="shrink-0 rounded-xl border border-line bg-raised px-5 py-2.5 font-mono text-[10px] uppercase tracking-[0.16em] text-ivory transition hover:border-amber/60 hover:text-amber disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {startingRun ? "Starting..." : "Send"}
+          </button>
+        </form>
+        {startRunError ? (
+          <p role="alert" className="mx-auto mt-2 max-w-3xl text-center text-[12px] text-ember">
+            {startRunError}
+          </p>
+        ) : null}
+      </section>
     </div>
   );
 }

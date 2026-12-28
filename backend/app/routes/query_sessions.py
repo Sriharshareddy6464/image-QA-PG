@@ -180,6 +180,22 @@ async def replace_shot_sheet(session_id: str, file: UploadFile = File(...)) -> Q
     _require(session_id)
     try:
         data, ext, mime_type, name = await validate_query_sheet(file)
+        parsed_production = None
+        if ext in {".xlsx", ".csv"}:
+            try:
+                parsed = plan_service.parse_query_sheet_bytes(name, data)
+            except plan_service.DialogueSheetError as exc:
+                raise HTTPException(status_code=415, detail=str(exc)) from exc
+            except plan_service.UnsupportedSheetError:
+                parsed = None
+            if parsed is not None:
+                if parsed["type"] == "master":
+                    raise HTTPException(
+                        status_code=415,
+                        detail="This is a master shot sheet. Upload it with POST /sheets instead.",
+                    )
+                if parsed["type"] == "production":
+                    parsed_production = parsed
         record = store.add_file(
             session_id,
             name=name,
@@ -188,13 +204,12 @@ async def replace_shot_sheet(session_id: str, file: UploadFile = File(...)) -> Q
             mime_type=mime_type,
             data=data,
         )
-        if ext in {".xlsx", ".csv"}:
-            try:
-                parsed = plan_service.parse_query_sheet_bytes(name, data)
-                if parsed["type"] == "production":
-                    plan_service.store.apply_sheet_upload(session_id, parsed)
-            except ValueError:
-                pass
+        if parsed_production is not None:
+            plan_service.store.apply_sheet_upload(session_id, parsed_production)
+        else:
+            store.clear_production_plan(session_id)
+    except HTTPException:
+        raise
     except ValueError as exc:
         raise HTTPException(status_code=415, detail=str(exc)) from exc
     except KeyError as exc:
