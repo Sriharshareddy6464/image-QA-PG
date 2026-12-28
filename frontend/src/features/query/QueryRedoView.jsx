@@ -66,6 +66,13 @@ function RedoPromptCard({
   }, [prompt.text]);
 
   const textDirty = textDraft !== (prompt.text || "");
+  const newestTake =
+    prompt.takes.length > 0
+      ? prompt.takes.reduce((best, t) => (t.take > best.take ? t : best), prompt.takes[0])
+      : null;
+  const versions = Array.isArray(prompt.versions) ? prompt.versions : [];
+  const newestVersionFor = versions.length > 0 ? versions[versions.length - 1].for_take : 2;
+  const textLocked = newestTake != null && newestTake.take >= newestVersionFor;
   const masterName =
     prompt.master_id != null
       ? masterById.get(prompt.master_id)?.name ?? prompt.master_id
@@ -278,7 +285,7 @@ function RedoPromptCard({
             ) : null}
             <button
               type="button"
-              disabled={!textDirty || savingText}
+              disabled={textLocked || !textDirty || savingText}
               onClick={handleSave}
               className="rounded-lg border border-line bg-raised px-3 py-1 font-mono text-[9.5px] uppercase tracking-[0.14em] text-ivory transition hover:border-amber/60 hover:text-amber disabled:cursor-not-allowed disabled:opacity-45"
             >
@@ -289,10 +296,19 @@ function RedoPromptCard({
         <textarea
           id={textareaId}
           rows={5}
+          readOnly={textLocked}
           value={textDraft}
           onChange={(event) => setTextDraft(event.target.value)}
-          className="w-full resize-y rounded-lg border border-line bg-ink px-3.5 py-2.5 text-[13.5px] leading-relaxed text-ivory focus:border-amber/60 focus:outline-none"
+          className={[
+            "w-full resize-y rounded-lg border border-line bg-ink px-3.5 py-2.5 text-[13.5px] leading-relaxed text-ivory focus:border-amber/60 focus:outline-none",
+            textLocked ? "cursor-default opacity-80" : "",
+          ].join(" ")}
         />
+        {textLocked ? (
+          <p className="text-[12px] text-muted">
+            This prompt already has its image. Make a new prompt for the next take.
+          </p>
+        ) : null}
         {saveError ? (
           <p role="alert" className="text-[12px] text-ember">
             {saveError}

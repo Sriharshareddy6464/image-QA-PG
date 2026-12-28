@@ -408,8 +408,19 @@ class QueryRedoStore:
             )
             if row is None:
                 return None
-            row.text = text
             versions = _parse_versions(row.versions_json, row.text, row.created_at)
+            target_for_take = int(versions[-1]["for_take"])
+            newest_take = session.scalar(
+                select(QueryRedoTakeRow.take)
+                .where(QueryRedoTakeRow.prompt_id == prompt_id)
+                .order_by(QueryRedoTakeRow.take.desc())
+                .limit(1)
+            )
+            if newest_take is not None and newest_take >= target_for_take:
+                raise RedoConflictError(
+                    "This prompt already has its image. Make a new prompt for the next take."
+                )
+            row.text = text
             versions[-1]["text"] = text
             row.versions_json = json.dumps(versions, separators=(",", ":"))
             row.updated_at = _iso(_now())

@@ -225,9 +225,17 @@ def check_schema(runner: Runner, label: str, url: str) -> None:
         version = connection.execute(
             text("SELECT version_num FROM alembic_version")
         ).scalar()
+    from alembic.config import Config
+    from alembic.script import ScriptDirectory
+
+    alembic_cfg = Config(str(Path(__file__).resolve().parent.parent / "alembic.ini"))
+    alembic_cfg.set_main_option(
+        "script_location", str(Path(__file__).resolve().parent.parent / "alembic")
+    )
+    expected_head = ScriptDirectory.from_config(alembic_cfg).get_current_head()
     runner.check(
-        f"{label}: Alembic head is 0003_detection_evidence",
-        version == "0003_detection_evidence",
+        f"{label}: Alembic head is {expected_head}",
+        version == expected_head,
         str(version),
     )
     run_columns = {column["name"] for column in inspector.get_columns("detection_runs")}

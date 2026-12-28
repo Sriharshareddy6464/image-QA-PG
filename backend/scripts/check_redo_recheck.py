@@ -176,12 +176,36 @@ def main() -> None:
         )
         check("PATCH marks take 2 wrong with reason", marked.status_code == 200 and marked.json()["takes"][0]["verdict"] == "wrong" and marked.json()["takes"][0]["reason"] == "Coat color still off")
 
+        # Editing prompt text after take 2 exists -> 409
+        locked_edit = client.patch(
+            f"/api/query-sessions/{s1['id']}/redo-prompts/{pid}",
+            json={"text": "Should fail"},
+        )
+        check(
+            "PATCH prompt text returns 409 when current version already has an image",
+            locked_edit.status_code == 409
+            and locked_edit.json()["detail"] == "This prompt already has its image. Make a new prompt for the next take.",
+        )
+
         nxt = client.post(
             f"/api/query-sessions/{s1['id']}/redo-prompts/{pid}/next",
             json={"instruction": "Make coat dark navy"},
         )
         check("POST /next adds version for_take=3 and updates prompt.text", nxt.status_code == 200 and len(nxt.json()["versions"]) == 2 and nxt.json()["versions"][1]["for_take"] == 3 and nxt.json()["text"] == nxt.json()["versions"][1]["text"])
         check("next prompt text includes shot, master, last reason, instruction", "shot-1.png" in nxt.json()["text"] and "master-a.png" in nxt.json()["text"] and "Coat color still off" in nxt.json()["text"] and "Make coat dark navy" in nxt.json()["text"])
+
+        # Editing the new pending version (before take 3 upload) succeeds without altering version 1!
+        v2_edit = client.patch(
+            f"/api/query-sessions/{s1['id']}/redo-prompts/{pid}",
+            json={"text": "Edited prompt for take 3"},
+        )
+        check(
+            "PATCH prompt text succeeds for pending version without touching take 2 version",
+            v2_edit.status_code == 200
+            and v2_edit.json()["text"] == "Edited prompt for take 3"
+            and v2_edit.json()["versions"][1]["text"] == "Edited prompt for take 3"
+            and v2_edit.json()["versions"][0]["text"] != "Edited prompt for take 3",
+        )
 
         # Calling /next again before uploading take 3 -> 409
         check("second /next before image upload returns 409", client.post(f"/api/query-sessions/{s1['id']}/redo-prompts/{pid}/next", json={}).status_code == 409)

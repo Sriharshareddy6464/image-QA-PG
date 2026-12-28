@@ -101,6 +101,8 @@ async def update_redo_prompt(
 ) -> QueryRedoPrompt:
     try:
         record = redo_service.store.update_prompt_text(session_id, prompt_id, payload.text)
+    except redo_service.RedoConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     if record is None:
