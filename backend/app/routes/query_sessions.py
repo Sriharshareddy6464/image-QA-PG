@@ -3,6 +3,9 @@ from fastapi.responses import FileResponse
 
 from app.config import QUERY_SESSION_DIR
 from app.schemas.query_session_schema import (
+    QueryPlan,
+    QueryPlanSceneUpdate,
+    QueryPlanShotUpdate,
     QuerySession,
     QuerySessionCreate,
     QuerySessionFile,
@@ -10,7 +13,10 @@ from app.schemas.query_session_schema import (
     QuerySessionListItem,
     QuerySessionRename,
     QuerySessionUploadResult,
+    QuerySheetAdded,
+    QuerySheetsUploadResult,
 )
+from app.services import query_plan as plan_service
 from app.services.query_sessions import (
     QuerySessionFileRecord,
     QuerySessionRecord,
@@ -44,6 +50,7 @@ def _session_schema(record: QuerySessionRecord) -> QuerySession:
         updated_at=record.updated_at,
         master_shots=[_file_schema(item) for item in record.master_shots],
         shot_sheet=_file_schema(record.shot_sheet) if record.shot_sheet else None,
+        master_sheet=_file_schema(record.master_sheet) if record.master_sheet else None,
         shots=[_file_schema(item) for item in record.shots],
     )
 
@@ -181,6 +188,13 @@ async def replace_shot_sheet(session_id: str, file: UploadFile = File(...)) -> Q
             mime_type=mime_type,
             data=data,
         )
+        if ext in {".xlsx", ".csv"}:
+            try:
+                parsed = plan_service.parse_query_sheet_bytes(name, data)
+                if parsed["type"] == "production":
+                    plan_service.store.apply_sheet_upload(session_id, parsed)
+            except ValueError:
+                pass
     except ValueError as exc:
         raise HTTPException(status_code=415, detail=str(exc)) from exc
     except KeyError as exc:
@@ -188,6 +202,87 @@ async def replace_shot_sheet(session_id: str, file: UploadFile = File(...)) -> Q
     updated = store.get(record.query_session_id)
     assert updated is not None
     return _session_schema(updated)
+
+
+@router.post("/{session_id}/sheets", response_model=QuerySheetsUploadResult)
+async def upload_query_sheets(
+    session_id: str,
+    files: list[UploadFile] = File(...),
+) -> QuerySheetsUploadResult:
+    _require(session_id)
+    added: list[QuerySheetAdded] = []
+    rejected: list[dict[str, str]] = []
+    for upload in files:
+        raw_name = upload.filename or "upload"
+        try:
+            data, ext, mime_type, clean = await validate_query_sheet(upload)
+            parsed = plan_service.parse_query_sheet_bytes(clean, data)
+            sheet_type = parsed["type"]
+            file_kind = "master_sheet" if sheet_type == "master" else "sheet"
+            record = store.add_file(
+                session_id,
+                name=clean,
+                kind=file_kind,
+                ext=ext,
+                mime_type=mime_type,
+                data=data,
+            )
+            plan_service.store.apply_sheet_upload(session_id, parsed)
+            added.append(QuerySheetAdded(file=_file_schema(record), type=sheet_type))
+        except ValueError as exc:
+            rejected.append({"name": raw_name, "reason": str(exc)})
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="Query session not found.") from exc
+    return QuerySheetsUploadResult(
+        session=_session_schema(_require(session_id)),
+        added=added,
+        rejected=rejected,
+    )
+
+
+@router.get("/{session_id}/plan", response_model=QueryPlan)
+async def get_query_plan(session_id: str) -> QueryPlan:
+    _require(session_id)
+    try:
+        return QueryPlan(**plan_service.store.get_plan(session_id))
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail="Query session not found.") from exc
+
+
+@router.patch("/{session_id}/plan/scenes/{scene}", response_model=QueryPlan)
+async def link_plan_scene_master(
+    session_id: str,
+    scene: int,
+    payload: QueryPlanSceneUpdate,
+) -> QueryPlan:
+    _require(session_id)
+    try:
+        return QueryPlan(**plan_service.store.set_scene_master(session_id, scene, payload.master_id))
+    except KeyError as exc:
+        label = str(exc.args[0]) if exc.args else "scene"
+        if label == "session":
+            raise HTTPException(status_code=404, detail="Query session not found.") from exc
+        raise HTTPException(status_code=404, detail="Scene not found in the master sheet.") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.patch("/{session_id}/plan/shots/{number}", response_model=QueryPlan)
+async def link_plan_shot_file(
+    session_id: str,
+    number: int,
+    payload: QueryPlanShotUpdate,
+) -> QueryPlan:
+    _require(session_id)
+    try:
+        return QueryPlan(**plan_service.store.set_shot_file(session_id, number, payload.file_id))
+    except KeyError as exc:
+        label = str(exc.args[0]) if exc.args else "shot"
+        if label == "session":
+            raise HTTPException(status_code=404, detail="Query session not found.") from exc
+        raise HTTPException(status_code=404, detail="Shot not found in the production sheet.") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.delete("/{session_id}/files/{file_id}", response_model=QuerySession)

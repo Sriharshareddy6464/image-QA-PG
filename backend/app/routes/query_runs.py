@@ -4,8 +4,10 @@ from app.schemas.query_run_schema import (
     QueryRun,
     QueryRunCreate,
     QueryRunDetection,
+    QueryRunExpected,
     QueryRunResult,
     QueryRunResultUpdate,
+    QueryRunSorterHint,
 )
 from app.services import query_runs as run_service
 from app.services.queue import queue
@@ -35,6 +37,10 @@ def _schema(record: run_service.QueryRunRecord) -> QueryRun:
                 master_id=item.master_id,
                 sort_status=item.sort_status,
                 sort_reason=item.sort_reason,
+                master_source=item.master_source,
+                sorter_hint=QueryRunSorterHint(**item.sorter_hint) if item.sorter_hint else None,
+                expected=QueryRunExpected(**item.expected) if item.expected else None,
+                people_found=item.people_found,
                 not_detected=None,
                 verdict=item.verdict,
                 reason=item.reason,

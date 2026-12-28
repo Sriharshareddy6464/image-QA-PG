@@ -12,7 +12,15 @@ from fastapi import UploadFile
 from sqlalchemy import delete, func, select
 
 from app.config import DATABASE_URL, MAX_DOCUMENT_BYTES, QUERY_MAX_IMAGE_BYTES
-from app.models import QueryRunResultRow, QueryRunRow, QuerySessionFileRow, QuerySessionRow
+from app.models import (
+    QueryPlanProblemRow,
+    QueryPlanSceneRow,
+    QueryPlanShotRow,
+    QueryRunResultRow,
+    QueryRunRow,
+    QuerySessionFileRow,
+    QuerySessionRow,
+)
 from app.services import database
 
 DEFAULT_TITLE = "Untitled query session"
@@ -128,6 +136,7 @@ class QuerySessionRecord:
     updated_at: datetime
     master_shots: list[QuerySessionFileRecord]
     shot_sheet: QuerySessionFileRecord | None
+    master_sheet: QuerySessionFileRecord | None
     shots: list[QuerySessionFileRecord]
 
 
@@ -223,6 +232,7 @@ class QuerySessionStore:
                 updated_at=_parse(row.updated_at),
                 master_shots=[item for item in records if item.kind == "master"],
                 shot_sheet=next((item for item in records if item.kind == "sheet"), None),
+                master_sheet=next((item for item in records if item.kind == "master_sheet"), None),
                 shots=[item for item in records if item.kind == "shot"],
             )
 
@@ -291,7 +301,7 @@ class QuerySessionStore:
         mime_type: str,
         data: bytes,
     ) -> QuerySessionFileRecord:
-        if kind not in {"master", "shot", "sheet"}:
+        if kind not in {"master", "shot", "sheet", "master_sheet"}:
             raise ValueError("Unsupported query session file kind.")
         with self._lock:
             previous: QuerySessionFileRecord | None = None
@@ -308,11 +318,11 @@ class QuerySessionStore:
                     ) or 0
                     if count >= MAX_MASTER_SHOTS:
                         raise ValueError("Maximum of 10 master shots per session.")
-                if kind == "sheet":
+                if kind in {"sheet", "master_sheet"}:
                     old_row = session.scalar(
                         select(QuerySessionFileRow).where(
                             QuerySessionFileRow.query_session_id == session_id,
-                            QuerySessionFileRow.kind == "sheet",
+                            QuerySessionFileRow.kind == kind,
                         )
                     )
                     if old_row is not None:
@@ -349,11 +359,11 @@ class QuerySessionStore:
                         ) or 0
                         if count >= MAX_MASTER_SHOTS:
                             raise ValueError("Maximum of 10 master shots per session.")
-                    if kind == "sheet":
+                    if kind in {"sheet", "master_sheet"}:
                         session.execute(
                             delete(QuerySessionFileRow).where(
                                 QuerySessionFileRow.query_session_id == session_id,
-                                QuerySessionFileRow.kind == "sheet",
+                                QuerySessionFileRow.kind == kind,
                             )
                         )
                     session.add(
@@ -427,6 +437,44 @@ class QuerySessionStore:
                         if moved:
                             os.replace(quarantine, path)
                         return False
+                    if record.kind == "master_sheet":
+                        session.execute(
+                            delete(QueryPlanProblemRow).where(
+                                QueryPlanProblemRow.session_id == session_id,
+                                QueryPlanProblemRow.sheet == "master",
+                            )
+                        )
+                        session.execute(
+                            delete(QueryPlanSceneRow).where(QueryPlanSceneRow.session_id == session_id)
+                        )
+                    elif record.kind == "sheet":
+                        session.execute(
+                            delete(QueryPlanProblemRow).where(
+                                QueryPlanProblemRow.session_id == session_id,
+                                QueryPlanProblemRow.sheet == "production",
+                            )
+                        )
+                        session.execute(
+                            delete(QueryPlanShotRow).where(QueryPlanShotRow.session_id == session_id)
+                        )
+                    elif record.kind == "master":
+                        linked_scenes = session.scalars(
+                            select(QueryPlanSceneRow).where(
+                                QueryPlanSceneRow.session_id == session_id,
+                                QueryPlanSceneRow.master_id == file_id,
+                            )
+                        ).all()
+                        for srow in linked_scenes:
+                            srow.master_id = None
+                    elif record.kind == "shot":
+                        linked_shots = session.scalars(
+                            select(QueryPlanShotRow).where(
+                                QueryPlanShotRow.session_id == session_id,
+                                QueryPlanShotRow.file_id == file_id,
+                            )
+                        ).all()
+                        for shrow in linked_shots:
+                            shrow.file_id = None
                     owner = session.get(QuerySessionRow, session_id)
                     if owner is not None:
                         owner.updated_at = _iso(_now())

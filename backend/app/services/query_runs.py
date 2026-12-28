@@ -15,7 +15,14 @@ from app.config import (
     QUERY_MAX_IMAGE_BYTES,
     QUERY_SESSION_DIR,
 )
-from app.models import QueryRunResultRow, QueryRunRow, QuerySessionFileRow, QuerySessionRow
+from app.models import (
+    QueryPlanSceneRow,
+    QueryPlanShotRow,
+    QueryRunResultRow,
+    QueryRunRow,
+    QuerySessionFileRow,
+    QuerySessionRow,
+)
 from app.services import database
 from app.services.cv import detector, preprocess
 from app.services.query_sessions import QuerySessionStore
@@ -46,6 +53,10 @@ class QueryRunResultRecord:
     master_id: str | None
     sort_status: str | None
     sort_reason: str | None
+    master_source: str | None
+    sorter_hint: dict | None
+    expected: dict | None
+    people_found: int | None
     verdict: str | None
     reason: str | None
 
@@ -89,6 +100,23 @@ class QueryRunStore:
             detections = json.loads(row.detections_json or "[]")
         except (TypeError, json.JSONDecodeError):
             detections = []
+        expected = None
+        if row.expected_json:
+            try:
+                parsed_exp = json.loads(row.expected_json)
+                if isinstance(parsed_exp, dict):
+                    expected = parsed_exp
+            except (TypeError, json.JSONDecodeError):
+                expected = None
+        sorter_hint = None
+        if (
+            row.master_source == "sheet"
+            and row.auto_sort_status == "sorted"
+            and row.auto_master_id
+            and row.master_id
+            and row.auto_master_id != row.master_id
+        ):
+            sorter_hint = {"master_id": row.auto_master_id, "status": "sorted"}
         return QueryRunResultRecord(
             file_id=row.file_id,
             status=row.status,
@@ -99,6 +127,10 @@ class QueryRunStore:
             master_id=row.master_id,
             sort_status=row.sort_status,
             sort_reason=row.sort_reason,
+            master_source=row.master_source,
+            sorter_hint=sorter_hint,
+            expected=expected,
+            people_found=row.people_found,
             verdict=row.verdict,
             reason=row.reason,
         )
@@ -170,6 +202,22 @@ class QueryRunStore:
                     ).all()
                     previous_by_file = {item.file_id: item for item in prev_rows}
 
+                plan_shots_by_file: dict[str, QueryPlanShotRow] = {}
+                for ps in session.scalars(
+                    select(QueryPlanShotRow).where(
+                        QueryPlanShotRow.session_id == session_id,
+                        QueryPlanShotRow.file_id.is_not(None),
+                        QueryPlanShotRow.reuse_of.is_(None),
+                    )
+                ).all():
+                    plan_shots_by_file[ps.file_id] = ps
+                scene_master_map: dict[int, str | None] = {
+                    sc.scene: (sc.master_id if sc.master_id in valid_master_ids else None)
+                    for sc in session.scalars(
+                        select(QueryPlanSceneRow).where(QueryPlanSceneRow.session_id == session_id)
+                    ).all()
+                }
+
                 row = QueryRunRow(
                     id=run_id,
                     session_id=session_id,
@@ -189,6 +237,40 @@ class QueryRunStore:
                         if prev is not None and prev.user_master_id in valid_master_ids
                         else None
                     )
+                    plan_shot = plan_shots_by_file.get(shot.id)
+                    sheet_master_id = (
+                        scene_master_map.get(plan_shot.scene)
+                        if plan_shot is not None and plan_shot.scene is not None
+                        else None
+                    )
+                    expected_json = None
+                    if plan_shot is not None:
+                        try:
+                            people_list = json.loads(plan_shot.people_json or "[]")
+                        except (TypeError, json.JSONDecodeError):
+                            people_list = []
+                        if not isinstance(people_list, list):
+                            people_list = []
+                        is_insert = bool(plan_shot.is_insert)
+                        expected_json = json.dumps(
+                            {
+                                "people": people_list,
+                                "count": None if is_insert else len(people_list),
+                            },
+                            separators=(",", ":"),
+                        )
+                    if carried_user_master is not None:
+                        init_master = carried_user_master
+                        init_sort_status = "sorted"
+                        init_source = "user"
+                    elif sheet_master_id is not None:
+                        init_master = sheet_master_id
+                        init_sort_status = "sorted"
+                        init_source = "sheet"
+                    else:
+                        init_master = None
+                        init_sort_status = None
+                        init_source = None
                     new_results.append(
                         QueryRunResultRow(
                             run_id=run_id,
@@ -198,8 +280,11 @@ class QueryRunStore:
                             verdict=prev.verdict if prev is not None else None,
                             reason=prev.reason if prev is not None else None,
                             user_master_id=carried_user_master,
-                            master_id=carried_user_master,
-                            sort_status="sorted" if carried_user_master is not None else None,
+                            sheet_master_id=sheet_master_id,
+                            master_source=init_source,
+                            expected_json=expected_json,
+                            master_id=init_master,
+                            sort_status=init_sort_status,
                         )
                     )
                 session.add_all(new_results)
@@ -264,28 +349,52 @@ class QueryRunStore:
             result.error = error
             result.width = width
             result.height = height
-            result.detections_json = json.dumps(detections or [], separators=(",", ":"))
+            det_list = detections or []
+            result.detections_json = json.dumps(det_list, separators=(",", ":"))
+            result.people_found = (
+                sum(
+                    1
+                    for d in det_list
+                    if isinstance(d, dict) and str(d.get("label") or "").strip().lower() == "person"
+                )
+                if status == "done"
+                else None
+            )
             result.auto_master_id = master_id
             result.auto_sort_status = sort_status
             result.sort_reason = sort_reason
-            if result.user_master_id is not None:
-                master_exists = session.scalar(
-                    select(QuerySessionFileRow.id).where(
-                        QuerySessionFileRow.query_session_id == run.session_id,
-                        QuerySessionFileRow.id == result.user_master_id,
-                        QuerySessionFileRow.kind == "master",
+
+            def _master_exists(mid: str | None) -> bool:
+                if not mid:
+                    return False
+                return (
+                    session.scalar(
+                        select(QuerySessionFileRow.id).where(
+                            QuerySessionFileRow.query_session_id == run.session_id,
+                            QuerySessionFileRow.id == mid,
+                            QuerySessionFileRow.kind == "master",
+                        )
                     )
+                    is not None
                 )
-                if master_exists is not None:
-                    result.master_id = result.user_master_id
-                    result.sort_status = "sorted"
-                else:
+
+            if result.user_master_id is not None and _master_exists(result.user_master_id):
+                result.master_id = result.user_master_id
+                result.sort_status = "sorted"
+                result.master_source = "user"
+            else:
+                if result.user_master_id is not None:
                     result.user_master_id = None
+                if result.sheet_master_id is not None and _master_exists(result.sheet_master_id):
+                    result.master_id = result.sheet_master_id
+                    result.sort_status = "sorted"
+                    result.master_source = "sheet"
+                else:
+                    if result.sheet_master_id is not None:
+                        result.sheet_master_id = None
                     result.master_id = master_id
                     result.sort_status = sort_status
-            else:
-                result.master_id = master_id
-                result.sort_status = sort_status
+                    result.master_source = "sorter" if (master_id is not None or sort_status is not None) else None
             if reason is not None:
                 result.reason = reason
             run.done += 1
@@ -339,8 +448,30 @@ class QueryRunStore:
             if "master_id" in fields_set:
                 if master_id is None or (isinstance(master_id, str) and not master_id.strip()):
                     result.user_master_id = None
-                    result.master_id = result.auto_master_id
-                    result.sort_status = result.auto_sort_status
+                    sheet_valid = False
+                    if result.sheet_master_id:
+                        sheet_valid = (
+                            session.scalar(
+                                select(QuerySessionFileRow.id).where(
+                                    QuerySessionFileRow.query_session_id == session_id,
+                                    QuerySessionFileRow.id == result.sheet_master_id,
+                                    QuerySessionFileRow.kind == "master",
+                                )
+                            )
+                            is not None
+                        )
+                    if sheet_valid:
+                        result.master_id = result.sheet_master_id
+                        result.sort_status = "sorted"
+                        result.master_source = "sheet"
+                    else:
+                        result.master_id = result.auto_master_id
+                        result.sort_status = result.auto_sort_status
+                        result.master_source = (
+                            "sorter"
+                            if (result.auto_master_id is not None or result.auto_sort_status is not None)
+                            else None
+                        )
                 else:
                     exists = session.scalar(
                         select(QuerySessionFileRow.id).where(
@@ -354,6 +485,7 @@ class QueryRunStore:
                     result.user_master_id = master_id
                     result.master_id = master_id
                     result.sort_status = "sorted"
+                    result.master_source = "user"
 
             run_id = run.id
         updated = self.get(run_id)

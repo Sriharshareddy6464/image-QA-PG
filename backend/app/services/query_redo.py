@@ -11,6 +11,7 @@ from sqlalchemy import delete, select, update
 
 from app.config import DATABASE_URL, QUERY_SESSION_DIR
 from app.models import (
+    QueryPlanShotRow,
     QueryRedoCounterRow,
     QueryRedoPromptRow,
     QueryRedoTakeRow,
@@ -52,6 +53,7 @@ def build_prompt_text(
     master_name: str | None,
     reasons: list[tuple[str, str]],
     instruction: str | None,
+    original_prompts: list[tuple[str, str]] | None = None,
 ) -> str:
     """Deterministic fixed-template prompt built only from known facts."""
     lines: list[str] = []
@@ -69,6 +71,13 @@ def build_prompt_text(
             lines.append(f"- {shot_name}: {reason}")
     if instruction:
         lines.append(f"Instruction: {instruction}")
+    prompts = [(name, text.strip()) for name, text in (original_prompts or []) if text and text.strip()]
+    if len(prompts) == 1 and mode == "individual":
+        lines.append(f"Original prompt:\n{prompts[0][1]}")
+    elif prompts:
+        lines.append("Original prompt:")
+        for shot_name, prompt_text in prompts:
+            lines.append(f"- {shot_name}: {prompt_text}")
     return "\n".join(lines)
 
 
@@ -301,6 +310,17 @@ class QueryRedoStore:
                 ).all()
                 results_by_file = {item.file_id: item for item in result_rows}
 
+            camera_prompt_by_file: dict[str, str] = {}
+            for ps in session.scalars(
+                select(QueryPlanShotRow).where(
+                    QueryPlanShotRow.session_id == session_id,
+                    QueryPlanShotRow.file_id.in_(file_ids),
+                    QueryPlanShotRow.reuse_of.is_(None),
+                )
+            ).all():
+                if ps.file_id and ps.camera_prompt and ps.camera_prompt.strip():
+                    camera_prompt_by_file[ps.file_id] = ps.camera_prompt.strip()
+
             if mode == "batch":
                 if len(file_ids) < 2:
                     raise ValueError(BATCH_ERROR_MESSAGE)
@@ -318,12 +338,18 @@ class QueryRedoStore:
                     for fid in file_ids
                     if fid in results_by_file and results_by_file[fid].reason and results_by_file[fid].reason.strip()
                 ]
+                original_prompts = [
+                    (shots_by_id[fid].name, camera_prompt_by_file[fid])
+                    for fid in file_ids
+                    if fid in camera_prompt_by_file
+                ]
                 text = build_prompt_text(
                     mode="batch",
                     shot_names=shot_names,
                     master_name=master_name,
                     reasons=reasons,
                     instruction=clean_instruction,
+                    original_prompts=original_prompts,
                 )
                 now = _iso(_now())
                 prompt_id = uuid.uuid4().hex
@@ -357,12 +383,18 @@ class QueryRedoStore:
                         if res is not None and res.reason and res.reason.strip()
                         else []
                     )
+                    original_prompts = (
+                        [(shot_name, camera_prompt_by_file[fid])]
+                        if fid in camera_prompt_by_file
+                        else []
+                    )
                     text = build_prompt_text(
                         mode="individual",
                         shot_names=[shot_name],
                         master_name=master_name,
                         reasons=reasons,
                         instruction=clean_instruction,
+                        original_prompts=original_prompts,
                     )
                     now = _iso(_now())
                     prompt_id = uuid.uuid4().hex
@@ -738,12 +770,32 @@ class QueryRedoStore:
             if prompt_row.mode == "individual" and reasons:
                 reasons = [(shot_names[0], reasons[0][1])]
 
+            original_prompts = []
+            if file_ids:
+                cam_map = {
+                    ps.file_id: ps.camera_prompt.strip()
+                    for ps in session.scalars(
+                        select(QueryPlanShotRow).where(
+                            QueryPlanShotRow.session_id == session_id,
+                            QueryPlanShotRow.file_id.in_(file_ids),
+                            QueryPlanShotRow.reuse_of.is_(None),
+                        )
+                    ).all()
+                    if ps.file_id and ps.camera_prompt and ps.camera_prompt.strip()
+                }
+                original_prompts = [
+                    (shots_by_id.get(fid, "removed shot"), cam_map[fid])
+                    for fid in file_ids
+                    if fid in cam_map
+                ]
+
             text = build_prompt_text(
                 mode=prompt_row.mode,
                 shot_names=shot_names,
                 master_name=master_name,
                 reasons=reasons,
                 instruction=clean_instruction,
+                original_prompts=original_prompts,
             )
             now = _iso(_now())
             versions.append({"for_take": next_for_take, "text": text, "created_at": now})

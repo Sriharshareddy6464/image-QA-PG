@@ -218,6 +218,10 @@ class QueryRunResultRow(Base):
     auto_master_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     auto_sort_status: Mapped[str | None] = mapped_column(String(16), nullable=True)
     user_master_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    sheet_master_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    master_source: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    expected_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    people_found: Mapped[int | None] = mapped_column(Integer, nullable=True)
     verdict: Mapped[str | None] = mapped_column(String(16), nullable=True)
     reason: Mapped[str | None] = mapped_column(Text, nullable=True)
 
@@ -294,6 +298,59 @@ class QueryRedoTakeRow(Base):
     reason: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     prompt: Mapped[QueryRedoPromptRow] = relationship(back_populates="takes", passive_deletes=True)
+
+
+class QueryPlanSceneRow(Base):
+    __tablename__ = "query_plan_scenes"
+    __table_args__ = (
+        UniqueConstraint("session_id", "scene", name="uq_query_plan_scenes_session_scene"),
+        Index("idx_query_plan_scenes_session", "session_id", "scene"),
+    )
+
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    session_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("query_sessions.id", ondelete="CASCADE"), nullable=False
+    )
+    scene: Mapped[int] = mapped_column(Integer, nullable=False)
+    prompt: Mapped[str | None] = mapped_column(Text, nullable=True)
+    people_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    people_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    master_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
+class QueryPlanShotRow(Base):
+    __tablename__ = "query_plan_shots"
+    __table_args__ = (
+        UniqueConstraint("session_id", "number", name="uq_query_plan_shots_session_number"),
+        Index("idx_query_plan_shots_session", "session_id", "seq"),
+    )
+
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    session_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("query_sessions.id", ondelete="CASCADE"), nullable=False
+    )
+    number: Mapped[int] = mapped_column(Integer, nullable=False)
+    scene: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    type: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    is_insert: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    reuse_of: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    people_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    line: Mapped[str | None] = mapped_column(Text, nullable=True)
+    camera_prompt: Mapped[str | None] = mapped_column(Text, nullable=True)
+    file_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
+class QueryPlanProblemRow(Base):
+    __tablename__ = "query_plan_problems"
+    __table_args__ = (Index("idx_query_plan_problems_session", "session_id", "seq"),)
+
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    session_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("query_sessions.id", ondelete="CASCADE"), nullable=False
+    )
+    sheet: Mapped[str] = mapped_column(String(64), nullable=False)
+    row: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
 
 
 class BatchRow(Base):

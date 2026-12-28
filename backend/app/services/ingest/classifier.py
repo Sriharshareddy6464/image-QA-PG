@@ -128,6 +128,9 @@ MASTER_SHOT_ALIASES = {
         "scene index",
         "scene code",
         "sc",
+        "s.no",
+        "s no",
+        "sno",
     ],
     "prompt": [
         "prompt",
@@ -136,6 +139,9 @@ MASTER_SHOT_ALIASES = {
         "shot prompt",
         "prompt text",
         "prompt_text",
+        "unified master prompt (16:9)",
+        "unified master prompt",
+        "master prompt",
     ],
     "links": [
         "links",
@@ -150,6 +156,14 @@ MASTER_SHOT_ALIASES = {
         "reference images",
         "image link",
         "image url",
+        "environment url",
+        "env url",
+        "char 1 url",
+        "char 2 url",
+        "char 3 url",
+        "char 4 url",
+        "char 5 url",
+        "char 6 url",
     ],
 }
 
@@ -166,6 +180,7 @@ PRODUCTION_SHOT_ALIASES = {
     ],
     "shot": [
         "shot",
+        "shot #",
         "shot id",
         "production shot id",
         "shot key",
@@ -174,6 +189,8 @@ PRODUCTION_SHOT_ALIASES = {
         "shot number",
     ],
     "take": ["take", "take no", "take number", "take id"],
+    "type": ["type", "shot category", "beat type"],
+    "reuse_of": ["banked ref", "banked_ref", "reuse", "reuse ref", "reuse of"],
     "master_shot_ref": [
         "master shot ref",
         "mastershot ref",
@@ -184,7 +201,29 @@ PRODUCTION_SHOT_ALIASES = {
         "ms id",
         "master id",
     ],
-    "characters": ["characters", "character", "cast", "subjects", "who"],
+    "characters": [
+        "characters",
+        "character",
+        "script characters",
+        "script character",
+        "cast",
+        "subjects",
+        "who",
+    ],
+    "line": [
+        "dialogue / audio",
+        "dialogue/audio",
+        "dialogue",
+        "audio",
+        "line",
+        "dialogue line",
+        "script line",
+    ],
+    "camera_prompt": [
+        "vision-analyzed camera prompt",
+        "vision analyzed camera prompt",
+        "camera prompt",
+    ],
     "environment": ["environment", "environment name", "env", "location", "set", "place"],
     "props": ["props", "prop", "properties", "set dressing", "art props"],
     "lighting": ["lighting", "light", "lighting notes"],
@@ -217,8 +256,51 @@ PRODUCTION_SHOT_ALIASES = {
         "reference images",
         "image link",
         "image url",
+        "image ref",
+        "image_ref",
     ],
 }
+
+DIALOGUE_SHEET_MESSAGE = "This is a dialogue sheet. It is not used yet."
+
+
+def is_dialogue_headers(headers: list) -> bool:
+    """Detect audio/dialogue sheets strictly by column headers."""
+    lookup = _header_lookup(headers)
+
+    def has_col(*options: str) -> bool:
+        return any(
+            docs.normalize_header(option) in lookup or _compact(option) in lookup
+            for option in options
+        )
+
+    if has_col("shot #", "banked ref", "vision-analyzed camera prompt", "script characters"):
+        return False
+    if has_col("voice_id", "voice id"):
+        return True
+    if has_col("dialogue") and has_col(
+        "detected_language", "detected language", "language_code", "language code", "serial_no", "serial no"
+    ):
+        return True
+    if has_col("dialogue") and has_col("character") and has_col("scene_no", "scene no"):
+        return True
+    return False
+
+
+def classify_query_sheet_headers(headers: list) -> str | None:
+    """Classify a sheet uploaded to a query session strictly by its columns.
+
+    Returns 'master', 'production', 'dialogue', or None. Tab names and filenames
+    are intentionally ignored.
+    """
+    if is_dialogue_headers(headers):
+        return "dialogue"
+    kind = classify_headers(headers)
+    if kind == "master_shots":
+        return "master"
+    if kind == "production_shots":
+        return "production"
+    return None
 
 ALIASES_BY_KIND = {
     "characters": CHARACTER_ALIASES,
@@ -454,6 +536,23 @@ def _has_header(headers: list, target: str) -> bool:
 def classify_headers(headers: list) -> str | None:
     """Classify columns only. Returns kind, 'mixed', or None."""
     lookup = _header_lookup(headers)
+
+    # SHEET-1: recognize real MasterShot and Production Shots columns regardless of
+    # tab name or filename.
+    has_banked_ref = "bankedref" in lookup or _has_header(headers, "banked ref")
+    has_script_chars = "scriptcharacters" in lookup or "scriptcharacter" in lookup
+    has_camera_prompt = any("cameraprompt" in k for k in lookup)
+    has_shot_hash = any(str(h or "").strip().lower() in {"shot #", "shot#"} for h in headers)
+    has_unified_master_prompt = any("unifiedmasterprompt" in k for k in lookup)
+    has_sno = "sno" in lookup
+    has_env_url = "environmenturl" in lookup or "envurl" in lookup
+    has_char_url = any(re.fullmatch(r"char\d+url", k) for k in lookup)
+
+    if (has_shot_hash or has_banked_ref or has_script_chars or has_camera_prompt) and not has_unified_master_prompt:
+        if has_shot_hash or has_banked_ref or _has_header(headers, "shot") or _has_header(headers, "scene"):
+            return "production_shots"
+    if has_unified_master_prompt or (has_sno and (has_env_url or has_char_url)):
+        return "master_shots"
 
     # ING-3: specific header combinations take priority
     # 1. Name | Prompt | Image Link -> characters (but not if Scene/Shot dominate)

@@ -20,6 +20,16 @@ class QueryRunDetection(BaseModel):
     box: list[float]
 
 
+class QueryRunExpected(BaseModel):
+    people: list[str]
+    count: int | None = None
+
+
+class QueryRunSorterHint(BaseModel):
+    master_id: str
+    status: Literal["sorted", "unsure", "no_match"]
+
+
 class QueryRunResult(BaseModel):
     file_id: str
     status: Literal["waiting", "done", "failed"]
@@ -30,6 +40,10 @@ class QueryRunResult(BaseModel):
     master_id: str | None
     sort_status: Literal["sorted", "unsure", "no_match"] | None
     sort_reason: str | None = None
+    master_source: Literal["user", "sheet", "sorter"] | None = None
+    sorter_hint: QueryRunSorterHint | None = None
+    expected: QueryRunExpected | None = None
+    people_found: int | None = None
     not_detected: list[str] | None
     verdict: Literal["correct", "wrong", "redo"] | None
     reason: str | None

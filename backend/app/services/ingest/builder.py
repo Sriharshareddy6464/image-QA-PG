@@ -470,6 +470,66 @@ def _master_record(
     return record
 
 
+_REUSE_SHOT_RE = re.compile(r"reuse\s*(?:shot\s*)?#?\s*(\d+)", re.I)
+_MASTER_COUNT_RE = re.compile(
+    r"(?:there\s+are\s+)?exactly\s+(\d+)\s+(?:distinct\s+)?(?:characters?|people|persons?)"
+    r"|character\s+seating\s*\(\s*exactly\s+(\d+)\s*\)",
+    re.I,
+)
+_MASTER_PERSON_RE = re.compile(
+    r"([A-Z][A-Za-z][A-Za-z0-9'\-]{0,24})\s*:\s*\d{1,3}\s*(?:yo|y\.?o\.?|years?\s*old)\b"
+)
+
+
+def is_empty_sheet_token(value) -> bool:
+    text = _clean_value(value)
+    if text is None:
+        return True
+    return text.strip().casefold() in {"n/a", "na", "none", "-"}
+
+
+def parse_reuse_ref(value) -> int | None:
+    text = _clean_value(value)
+    if not text:
+        return None
+    if re.search(r"\bnew\b", text, re.I) and "reuse" not in text.lower():
+        return None
+    match = _REUSE_SHOT_RE.search(text)
+    if match:
+        return int(match.group(1))
+    return None
+
+
+def parse_people_and_insert(value) -> tuple[list[str], bool]:
+    text = _clean_value(value)
+    if not text or is_empty_sheet_token(text):
+        return [], False
+    if text.strip().casefold() in {"visual insert", "visual inserts", "[visual insert]"} or (
+        "visual insert" in text.casefold()
+    ):
+        return [], True
+    tokens = [
+        tok.strip()
+        for tok in _split_tokens(text)
+        if tok.strip() and not is_empty_sheet_token(tok)
+    ]
+    return tokens, False
+
+
+def parse_master_prompt_people(prompt: str | None) -> tuple[list[str], int | None]:
+    text = str(prompt or "").strip()
+    if not text:
+        return [], None
+    count_match = _MASTER_COUNT_RE.search(text)
+    count = int(count_match.group(1) or count_match.group(2)) if count_match else None
+    names: list[str] = []
+    for match in _MASTER_PERSON_RE.finditer(text):
+        name = match.group(1).strip()
+        if name and name not in names:
+            names.append(name)
+    return names, count
+
+
 def _production_record(
     values: dict,
     extra: dict,
@@ -480,9 +540,11 @@ def _production_record(
     shot_id = _clean_value(values.get("shot"))
     raw_scene = _clean_value(values.get("scene"))
     raw_time = _clean_value(values.get("time"))
+    raw_chars_value = values.get("characters")
+    people, is_insert = parse_people_and_insert(raw_chars_value)
     raw = {
         "scene": raw_scene,
-        "characters": _split_tokens(values.get("characters")),
+        "characters": _split_tokens(raw_chars_value),
         "environment": _clean_value(values.get("environment")),
         "master_shot_ref": _clean_value(values.get("master_shot_ref")),
         "time": raw_time,
@@ -492,6 +554,12 @@ def _production_record(
         "scene": scene_ref,
         "shot": shot_id,
         "take": _clean_value(values.get("take")),
+        "type": _clean_value(values.get("type")),
+        "reuse_of": parse_reuse_ref(values.get("reuse_of")),
+        "is_insert": is_insert,
+        "people": people,
+        "line": _clean_value(values.get("line")),
+        "camera_prompt": _clean_value(values.get("camera_prompt")),
         "master_shot_ref": _clean_value(values.get("master_shot_ref")),
         "characters": list(raw["characters"]),
         "environment": _clean_value(values.get("environment")),
@@ -1038,6 +1106,11 @@ def _merge_entries(
                 break
         if matched is None:
             group = {field: entry.get(field) for field in fields}
+            if kind == "production_shots":
+                for extra_field in ("type", "reuse_of", "is_insert", "people", "line", "camera_prompt"):
+                    if extra_field in entry:
+                        val = entry.get(extra_field)
+                        group[extra_field] = list(val) if isinstance(val, list) else val
             group["links"] = list(entry.get("links") or [])
             group["extra"] = dict(entry.get("extra") or {})
             if "raw" in entry:
@@ -1380,6 +1453,12 @@ def _entity_output(kind: str, group: dict) -> dict:
             "shot": shot_index if shot_index is not None else _number_or_original(shot_id),
             "shot_id": shot_id,
             "take": _number_or_original(group.get("take")),
+            "type": group.get("type"),
+            "reuse_of": group.get("reuse_of"),
+            "is_insert": bool(group.get("is_insert", False)),
+            "people": list(group.get("people") or []),
+            "line": group.get("line"),
+            "camera_prompt": group.get("camera_prompt"),
             "master_shot_ref": group.get("master_shot_ref"),
             "characters": list(group.get("characters") or []),
             "environment": group.get("environment"),
