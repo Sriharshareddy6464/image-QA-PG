@@ -2,7 +2,7 @@
 
 This directory contains the M3.1 detection evaluation fixtures used by
 `scripts/benchmark_detection.py` and documented in
-`docs/object-detection-evaluation.md`.
+`docs/evaluations/object-detection-evaluation.md`.
 
 The set is deliberately small and internally annotated. It is intended for
 candidate comparison, coordinate validation and regression smoke testing only.
@@ -14,18 +14,18 @@ All eight `prod_*.jpg` images were generated specifically for this evaluation
 with the Qoder ImageGen tool on 2026-12-20 from text prompts, then converted
 from the generated PNG to JPEG (quality 92) with no cropping or resizing. They
 contain no third-party source imagery. The original generated PNGs remain in
-the workspace outside this repository under `vibe_images/`:
+the repository under `docs/sample-images/`:
 
 | File | Dimensions | Original generated PNG | Prompt summary |
 | --- | --- | --- | --- |
-| `prod_multi_person_group.jpg` | 1536x1024 | `vibe_images/prod_multi_person_group_1797770739343_e3dff196.png` | Studio full-body group photo of three adults in blue, green and red jackets against a gray wall and floor |
-| `prod_ots_composition.jpg` | 1536x1024 | `vibe_images/prod_ots_composition_1797770773041_8f621d87.png` | Warm interior over-the-shoulder composition with a foreground person cropped by the frame and a facing woman |
-| `prod_occluded_person.jpg` | 1536x1024 | `vibe_images/prod_occluded_person_1797770794211_8dddcd41.png` | Warehouse crates/shelving with a man on the left behind a foreground crate and a woman on the right behind a counter/shelf |
-| `prod_wide_shot_distant_people.jpg` | 1792x1024 | `vibe_images/prod_wide_shot_distant_people_1797770823809_826ea3fd.png` | Wide desert-road sunset scene with two tiny distant people, a tiny car, a small walking person and a foreground figure |
-| `prod_character_sheet_panel.jpg` | 1536x1024 | `vibe_images/prod_character_sheet_panel_1797770872855_d17c975b.png` | Four side-by-side full-body turnaround panels of one fictional adult in a teal jacket on an off-white background, no text |
-| `prod_photoreal_cgi_still.jpg` | 1536x1024 | `vibe_images/prod_photoreal_cgi_still_1797770898192_a185e930.png` | Photorealistic CGI look: person in a yellow raincoat and a blue compact car on a rainy city street |
-| `prod_indoor_environment.jpg` | 1536x1024 | `vibe_images/prod_indoor_environment_1797770927721_93f041ac.png` | Living-room set with no people: gray sofa, two wooden armchairs, wooden dining table and foreground chairs, plants, shelving and window |
-| `prod_outdoor_environment.jpg` | 1536x1024 | `vibe_images/prod_outdoor_environment_1797770964476_26f2628f.png` | Cobblestone street with no people: red compact car near the left edge, brown dog in the center, black bicycle on the right, brick buildings |
+| `prod_multi_person_group.jpg` | 1536x1024 | `docs/sample-images/prod_multi_person_group_1797770739343_e3dff196.png` | Studio full-body group photo of three adults in blue, green and red jackets against a gray wall and floor |
+| `prod_ots_composition.jpg` | 1536x1024 | `docs/sample-images/prod_ots_composition_1797770773041_8f621d87.png` | Warm interior over-the-shoulder composition with a foreground person cropped by the frame and a facing woman |
+| `prod_occluded_person.jpg` | 1536x1024 | `docs/sample-images/prod_occluded_person_1797770794211_8dddcd41.png` | Warehouse crates/shelving with a man on the left behind a foreground crate and a woman on the right behind a counter/shelf |
+| `prod_wide_shot_distant_people.jpg` | 1792x1024 | `docs/sample-images/prod_wide_shot_distant_people_1797770823809_826ea3fd.png` | Wide desert-road sunset scene with two tiny distant people, a tiny car, a small walking person and a foreground figure |
+| `prod_character_sheet_panel.jpg` | 1536x1024 | `docs/sample-images/prod_character_sheet_panel_1797770872855_d17c975b.png` | Four side-by-side full-body turnaround panels of one fictional adult in a teal jacket on an off-white background, no text |
+| `prod_photoreal_cgi_still.jpg` | 1536x1024 | `docs/sample-images/prod_photoreal_cgi_still_1797770898192_a185e930.png` | Photorealistic CGI look: person in a yellow raincoat and a blue compact car on a rainy city street |
+| `prod_indoor_environment.jpg` | 1536x1024 | `docs/sample-images/prod_indoor_environment_1797770927721_93f041ac.png` | Living-room set with no people: gray sofa, two wooden armchairs, wooden dining table and foreground chairs, plants, shelving and window |
+| `prod_outdoor_environment.jpg` | 1536x1024 | `docs/sample-images/prod_outdoor_environment_1797770964476_26f2628f.png` | Cobblestone street with no people: red compact car near the left edge, brown dog in the center, black bicycle on the right, brick buildings |
 
 License/provenance: internally generated evaluation fixtures for this
 repository; no third-party source imagery; intended only for local/offline

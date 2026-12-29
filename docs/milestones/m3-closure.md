@@ -20,7 +20,7 @@ Image size: there was no local image named `imgqa` before the build, so a before
 | Cap output with explicit truncated count | `detector.py`, `truncated_by_max_detections` and `counts.truncated` | `check_detection.py`, cap/accounting assertions | Pass; all 460 assertions pass |
 | Count accepted people only | `detector.py`, `person_count` over `accepted_output` | `check_detection.py`, `counts.total/person` assertions | Pass; all 460 assertions pass |
 
-No M3.4 behavior was missing, so detector code was not rewritten. The detailed review is in `docs/m3-filter-audit.md`.
+No M3.4 behavior was missing, so detector code was not rewritten. The detailed review is in `docs/milestones/m3-filter-audit.md`.
 
 ## M3.5 overlay
 

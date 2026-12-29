@@ -34,7 +34,7 @@
       "provenance": {
         "origin": "ImageGen synthetic generation for this repository's evaluation",
         "generated_date": "2026-12-20",
-        "generator_original_file": "vibe_images/prod_multi_person_group_1797770739343_e3dff196.png",
+        "generator_original_file": "docs/sample-images/prod_multi_person_group_1797770739343_e3dff196.png",
         "conversion": "Converted to JPEG quality 92, no crop or resize (1536x1024).",
         "third_party_source": false,
         "license": "Internal evaluation fixture generated for this repository; no third-party source imagery."
@@ -58,7 +58,7 @@
       "provenance": {
         "origin": "ImageGen synthetic generation for this repository's evaluation",
         "generated_date": "2026-12-20",
-        "generator_original_file": "vibe_images/prod_ots_composition_1797770773041_8f621d87.png",
+        "generator_original_file": "docs/sample-images/prod_ots_composition_1797770773041_8f621d87.png",
         "conversion": "Converted to JPEG quality 92, no crop or resize (1536x1024).",
         "third_party_source": false,
         "license": "Internal evaluation fixture generated for this repository; no third-party source imagery."
@@ -108,7 +108,7 @@
       "provenance": {
         "origin": "ImageGen synthetic generation for this repository's evaluation",
         "generated_date": "2026-12-20",
-        "generator_original_file": "vibe_images/prod_occluded_person_1797770794211_8dddcd41.png",
+        "generator_original_file": "docs/sample-images/prod_occluded_person_1797770794211_8dddcd41.png",
         "conversion": "Converted to JPEG quality 92, no crop or resize (1536x1024).",
         "third_party_source": false,
         "license": "Internal evaluation fixture generated for this repository; no third-party source imagery."
@@ -151,7 +151,7 @@
       "provenance": {
         "origin": "ImageGen synthetic generation for this repository's evaluation",
         "generated_date": "2026-12-20",
-        "generator_original_file": "vibe_images/prod_wide_shot_distant_people_1797770823809_826ea3fd.png",
+        "generator_original_file": "docs/sample-images/prod_wide_shot_distant_people_1797770823809_826ea3fd.png",
         "conversion": "Converted to JPEG quality 92, no crop or resize (1792x1024).",
         "third_party_source": false,
         "license": "Internal evaluation fixture generated for this repository; no third-party source imagery."
@@ -207,7 +207,7 @@
       "provenance": {
         "origin": "ImageGen synthetic generation for this repository's evaluation",
         "generated_date": "2026-12-20",
-        "generator_original_file": "vibe_images/prod_character_sheet_panel_1797770872855_d17c975b.png",
+        "generator_original_file": "docs/sample-images/prod_character_sheet_panel_1797770872855_d17c975b.png",
         "conversion": "Converted to JPEG quality 92, no crop or resize (1536x1024).",
         "third_party_source": false,
         "license": "Internal evaluation fixture generated for this repository; no third-party source imagery."
@@ -232,7 +232,7 @@
       "provenance": {
         "origin": "ImageGen synthetic generation for this repository's evaluation",
         "generated_date": "2026-12-20",
-        "generator_original_file": "vibe_images/prod_photoreal_cgi_still_1797770898192_a185e930.png",
+        "generator_original_file": "docs/sample-images/prod_photoreal_cgi_still_1797770898192_a185e930.png",
         "conversion": "Converted to JPEG quality 92, no crop or resize (1536x1024).",
         "third_party_source": false,
         "license": "Internal evaluation fixture generated for this repository; no third-party source imagery."
@@ -255,7 +255,7 @@
       "provenance": {
         "origin": "ImageGen synthetic generation for this repository's evaluation",
         "generated_date": "2026-12-20",
-        "generator_original_file": "vibe_images/prod_indoor_environment_1797770927721_93f041ac.png",
+        "generator_original_file": "docs/sample-images/prod_indoor_environment_1797770927721_93f041ac.png",
         "conversion": "Converted to JPEG quality 92, no crop or resize (1536x1024).",
         "third_party_source": false,
         "license": "Internal evaluation fixture generated for this repository; no third-party source imagery."
@@ -287,7 +287,7 @@
       "provenance": {
         "origin": "ImageGen synthetic generation for this repository's evaluation",
         "generated_date": "2026-12-20",
-        "generator_original_file": "vibe_images/prod_outdoor_environment_1797770964476_26f2628f.png",
+        "generator_original_file": "docs/sample-images/prod_outdoor_environment_1797770964476_26f2628f.png",
         "conversion": "Converted to JPEG quality 92, no crop or resize (1536x1024).",
         "third_party_source": false,
         "license": "Internal evaluation fixture generated for this repository; no third-party source imagery."

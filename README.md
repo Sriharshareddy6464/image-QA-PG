@@ -416,7 +416,7 @@ classification details):
   index), `cuda_available`, `cuda_runtime`, device names and a fallback reason. CUDA is
   used only when torch reports a working runtime; otherwise the engine runs on CPU.
 - `capabilities` — which operations are implemented versus planned in the visual
-  intelligence roadmap (`docs/visual-intelligence-audit.md`).
+  intelligence roadmap (`docs/milestones/visual-intelligence-audit.md`).
 
 ### Legacy one-shot QA
 
@@ -483,7 +483,7 @@ untouched.
   isolation (add `--base-url` to verify persisted query evidence and keyless chat).
 - `backend/scripts/benchmark_classification.py` — compares CLIP, MobileNetV2-050
   and the OpenCV fallback on the fixtures; measured results are in
-  `docs/visual-classification-evaluation.md`.
+  `docs/evaluations/visual-classification-evaluation.md`.
 - `backend/scripts/smoke_conversation.py` — real API calls; needs a running backend, a
   valid key and sample images named `character.*`, `environment.*`, `mastershot.*`,
   `generated.*`.
@@ -505,7 +505,7 @@ docker compose exec -T backend sh -c \
 
 ## Visual intelligence foundation (M0/M1)
 
-The roadmap is documented in `docs/visual-intelligence-audit.md` (M0). M1 adds the
+The roadmap is documented in `docs/milestones/visual-intelligence-audit.md` (M0). M1 adds the
 foundation the later milestones build on:
 
 - `services/cv/preprocess.py` — byte validation, decode, long-edge downscale and a
@@ -523,7 +523,7 @@ foundation the later milestones build on:
 ## Classification (M2)
 
 M2 adds two independent layers, documented with benchmark measurements in
-`docs/visual-classification-evaluation.md`:
+`docs/evaluations/visual-classification-evaluation.md`:
 
 - `services/cv/asset_role.py` — maps explicit upload metadata to an application role
   (`character_reference`, `environment_reference`, `mastershot`, `production_shot`,
@@ -565,8 +565,8 @@ implying they exist.
 ## Object detection (M3.2)
 
 M3.2 adds the pinned local **YOLOX-Nano ONNX** detector as a separate `detections`
-evidence stage, documented in `docs/m3-detection-contract.md` (candidate evaluation in
-`docs/object-detection-evaluation.md`):
+evidence stage, documented in `docs/milestones/m3-detection-contract.md` (candidate evaluation in
+`docs/evaluations/object-detection-evaluation.md`):
 
 - No inference-time downloads: readiness requires the pinned artifact at
   `CV_DETECTION_MODEL_DIR/yolox_nano.onnx` to exist with the expected size and SHA-256,
@@ -599,7 +599,7 @@ evidence stage, documented in `docs/m3-detection-contract.md` (candidate evaluat
 M3.3 persists M3.2 detection evidence without changing M3.2 field names, thresholds,
 NMS, taxonomy, coordinate semantics or candidate accounting, and without changing legacy
 Query/Batch evidence, chat or prompt behavior. Full schema and examples are in
-`docs/m3-detection-contract.md` §12.
+`docs/milestones/m3-detection-contract.md` §12.
 
 - **Tables:** `detection_runs` (immutable run per attempt: scope/parent/asset/job IDs,
   status, model/pipeline versions, provenance/readiness/preprocessing, counts,
@@ -631,7 +631,7 @@ Query/Batch evidence, chat or prompt behavior. Full schema and examples are in
   0 SKIP), plus a real `docker compose restart db` persistence check. Existing
   M2/M3.2/CV/Query/Batch/Project regressions passed unchanged; frontend build passed and
   the Query/Batch panels were browser-checked (status/counts/model/history/inspector,
-  green vs amber accents); see `docs/m3-detection-contract.md` §12.5 for exact counts.
+  green vs amber accents); see `docs/milestones/m3-detection-contract.md` §12.5 for exact counts.
 
 ## Detection overlays (M3.5)
 
@@ -675,39 +675,58 @@ img-qa/
 ├── docker-compose.yml      frontend, backend, db (pgvector), redis
 ├── .env.example            Compose settings (placeholders only)
 ├── docs/
-│   ├── visual-intelligence-audit.md   M0 audit and roadmap baseline
-│   ├── visual-classification-evaluation.md  M2 candidate comparison and results
-│   ├── object-detection-evaluation.md M3.1 detection candidate evaluation
-│   ├── m3-detection-contract.md       M3.2/M3.3 contract, persistence, APIs and verification
-│   └── m3-closure.md                 M2/M3 closure results, limits and remaining API gap
+│   ├── README.md           index of documentation folders
+│   ├── planning/           original planning notes and specs (historical)
+│   ├── milestones/         M0-M3 audits, contracts, plans, and closure reports
+│   ├── evaluations/        object detection and classification benchmarks
+│   ├── guides/             knowledge base and query sorting guides
+│   └── sample-images/      generated sample PNGs for detection fixtures
 ├── frontend/               React + Vite + Tailwind, built and served by Nginx
 │   ├── Dockerfile          multi-stage node build -> nginx
 │   ├── nginx.conf          /api/ proxy + SPA fallback
+│   ├── scripts/            mock-query-api.mjs, check-overlay-headless.mjs
 │   └── src/
 │       ├── components/     SiteHeader, NewSessionControl, ChatComposer, QAReport,
-│       │                   AnalysisPanel, DetectionEvidence, AssetTile, ...
+│       │                   AnalysisPanel, DetectionEvidence, DetectionOverlay, AssetTile, ...
 │       ├── data/           workflow.js, projectFiles.js, batchFiles.js
-│       ├── pages/          Workflow, Dashboard, SessionDetail, ProjectDetail,
-│       │                   BatchDetail, ChatStudio, ProjectStudio, BatchStudio
-│       ├── services/       sessionApi.js, projectApi.js, batchApi.js, qaApi.js
-│       └── router.js       path matcher for /, /dashboard/*, /studio/*, /projects/*,
-│                           /batches/*
+│       ├── features/
+│       │   └── query/      QuerySourceView, QueryFilesView, QueryCheckView,
+│       │                   QueryRedoView, QueryRecheckView, WorkspaceShell,
+│       │                   SessionTitleEditor, shotDisplay, fileValidation
+│       ├── pages/          QueryDashboard, Workspace, Workflow, Dashboard,
+│       │                   SessionDetail, ProjectDetail, BatchDetail,
+│       │                   ChatStudio, ProjectStudio, BatchStudio, Studio
+│       ├── services/       queryStore.js, sessionApi.js, projectApi.js,
+│       │                   batchApi.js, qaApi.js
+│       ├── utils/          detectionGeometry.js and unit tests
+│       └── router.js       path matcher for /dashboard, /workspace/*, /,
+│                           /studio/*, /projects/*, /batches/*
 └── backend/                FastAPI
     ├── Dockerfile          non-root Python image, startup migrations, CV system libs
+    ├── requirements.txt    core API, database, and document dependencies
     ├── requirements-cv.txt optional OCR / MediaPipe / segmentation extras
     ├── requirements-classifier.txt optional local CLIP (tokenizers)
     ├── requirements-detection.txt pinned ONNX Runtime for local YOLOX-Nano detection
-    ├── alembic/            versioned schema migrations
-    ├── scripts/            migration, project/batch/CV/foundation checks, smoke tests
+    ├── alembic/            versioned schema migrations (0001 through 0011)
+    ├── scripts/            query, redo, sheet plan, ingest, knowledge, CV, and
+    │                       persistence check scripts + fixtures/
     └── app/
-        ├── routes/         qa.py, sessions.py, projects.py, batches.py
+        ├── knowledge/      film craft reference JSON data and loader
+        ├── routes/         qa.py, sessions.py, projects.py, batches.py,
+        │                   query_sessions.py, query_runs.py, query_redo.py
         ├── schemas/        qa_schema.py, chat_schema.py, project_schema.py,
-        │                   batch_schema.py
+        │                   batch_schema.py, detection_schema.py,
+        │                   query_session_schema.py, query_run_schema.py,
+        │                   query_redo_schema.py
         ├── services/       database.py, sessions.py, projects.py, documents.py,
         │                   project_chat.py, chat.py, vision.py, cache.py,
         │                   batches.py, batch_processing.py, batch_chat.py,
-        │                   detection_evidence.py,
-        │                   document_intelligence.py, queue.py,
+        │                   detection_evidence.py, document_intelligence.py,
+        │                   queue.py, stores.py, uploads.py, prompt_builder.py,
+        │                   query_sessions.py, query_runs.py, query_redo.py,
+        │                   query_plan.py,
+        │                   ingest/ (classifier, builder),
+        │                   matching/ (master_sort),
         │                   cv/ (engine, preprocess, device, registry, detector,
         │                   taxonomy, classifier, asset_role, spatial, modules),
         │                   prompt_engine/
