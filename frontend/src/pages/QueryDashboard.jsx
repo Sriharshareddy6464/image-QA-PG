@@ -342,21 +342,22 @@ export default function QueryDashboard() {
 
   async function openDashboardItem(item) {
     if (item.source === "query") {
-      // Open the step the person was at: results if a run exists, else shots, else source.
+      // A session with 0 shots can never have a run, so skip the /runs/latest lookup.
+      if (item.shotCount === 0) {
+        navigate(querySourceRoute(item.id));
+        return;
+      }
+      // Open the step the person was at: results if a run exists, else shots.
       try {
         await getLatestRun(item.id);
         navigate(queryCheckRoute(item.id));
         return;
       } catch (err) {
         if (err?.status !== 404) {
-          // If backend check lookup failed transiently, fall back to shots/source.
+          // If backend check lookup failed transiently, fall back to shots.
         }
       }
-      if (item.shotCount > 0) {
-        navigate(queryFilesRoute(item.id));
-      } else {
-        navigate(querySourceRoute(item.id));
-      }
+      navigate(queryFilesRoute(item.id));
       return;
     }
     if (item.source === "legacy") {

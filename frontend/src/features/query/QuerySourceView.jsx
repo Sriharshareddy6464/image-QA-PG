@@ -83,7 +83,7 @@ export default function QuerySourceView({
         <SessionTitleEditor title={session.title} onRename={onRename} />
       </div>
 
-      <div className="flex-1 overflow-y-auto px-8 py-8">
+      <div className="relative flex-1 overflow-y-auto px-8 py-8">
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
           <div>
             <h1 className="font-display text-[38px] leading-[1.1] tracking-[-0.01em] text-ivory">

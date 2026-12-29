@@ -109,6 +109,10 @@ export function matchRoute(path) {
   }
 
   // Canonical Studio Batch / Project / Old chat routes
+  if (clean === "/studio/batch" || clean === "/studio/project") {
+    return { name: "redirect", params: { to: "/" } };
+  }
+
   const studioBatch = clean.match(/^\/studio\/batch\/([^/]+)$/);
   if (studioBatch) {
     return { name: "batchStudio", params: { batchId: decodeURIComponent(studioBatch[1]) } };
@@ -237,11 +241,33 @@ export function replaceRoute(path) {
   window.dispatchEvent(new PopStateEvent("popstate"));
 }
 
+export function resolveRedirectTarget(path) {
+  const matched = matchRoute(path);
+  return matched.name === "redirect" ? matched.params.to : null;
+}
+
 export function useRoute() {
-  const [path, setPath] = useState(window.location.pathname);
+  const [path, setPath] = useState(() => {
+    const current = window.location.pathname;
+    const target = resolveRedirectTarget(current);
+    if (target && current !== target) {
+      window.history.replaceState({}, "", target);
+      return target;
+    }
+    return current;
+  });
 
   useEffect(() => {
-    const update = () => setPath(window.location.pathname);
+    const update = () => {
+      const current = window.location.pathname;
+      const target = resolveRedirectTarget(current);
+      if (target && current !== target) {
+        window.history.replaceState({}, "", target);
+        setPath(target);
+        return;
+      }
+      setPath(current);
+    };
     window.addEventListener("popstate", update);
     update();
     return () => window.removeEventListener("popstate", update);

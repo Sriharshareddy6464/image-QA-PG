@@ -264,7 +264,11 @@ export default function Workspace({ mode, sessionId = null, promptId = null }) {
     fetchPlan(sessionId);
   }, [mode, sessionId, fetchPlan]);
 
+  const sessionIdLoaded = session?.id ?? null;
+  const sessionShotCount = session?.shots?.length ?? 0;
+
   // Load latest run silently on all query steps so QueryStepBar ticks and enablement stay accurate.
+  // Skip when the session is already loaded with 0 shots (a run cannot exist yet, avoids a 404).
   useEffect(() => {
     if (!sessionId) {
       setRun(null);
@@ -280,8 +284,17 @@ export default function Workspace({ mode, sessionId = null, promptId = null }) {
       setRunError("");
       return;
     }
+    if (mode !== "queryCheck" && mode !== "queryRecheck") {
+      if (sessionIdLoaded !== sessionId) return;
+      if (sessionShotCount === 0) {
+        setRun(null);
+        setRunStatus("none");
+        setRunError("");
+        return;
+      }
+    }
     fetchLatestRun(sessionId, { silent: mode !== "queryCheck" });
-  }, [mode, sessionId, fetchLatestRun]);
+  }, [mode, sessionId, sessionIdLoaded, sessionShotCount, fetchLatestRun]);
 
   // Poll latest run every 1.5s only while queued or running; stop on leave or completion.
   useEffect(() => {

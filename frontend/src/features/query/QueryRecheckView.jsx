@@ -565,7 +565,7 @@ export default function QueryRecheckView({
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-8 py-6">
+      <div className="relative flex-1 overflow-y-auto px-8 py-6">
         <div className="mx-auto w-full max-w-6xl pb-8">{body}</div>
       </div>
     </div>
