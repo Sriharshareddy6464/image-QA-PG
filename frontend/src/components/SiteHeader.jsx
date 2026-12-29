@@ -40,20 +40,21 @@ function NavLink({ href, label, active }) {
 export default function SiteHeader({ right = null }) {
   const path = useRoute();
   const route = matchRoute(path);
-  const workflowActive = route.name === "workflow";
   const dashboardActive =
-    route.name === "dashboard" || route.name === "session" || route.name === "project";
-  const studioActive = route.name === "studio" || route.name === "projectStudio";
+    route.name === "dashboard" ||
+    route.name === "session" ||
+    route.name === "project" ||
+    route.name === "batch";
 
   return (
     <header className="border-b border-line/70">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-6 py-4">
         <a
-          href={ROUTES.workflow}
-          aria-label="IMG QA workflow home"
+          href={ROUTES.dashboard}
+          aria-label="IMG QA dashboard"
           onClick={(event) => {
             event.preventDefault();
-            navigate(ROUTES.workflow);
+            navigate(ROUTES.dashboard);
           }}
           className="flex items-center gap-2.5"
         >
@@ -64,9 +65,7 @@ export default function SiteHeader({ right = null }) {
         </a>
 
         <nav className="flex items-center gap-1" aria-label="Primary">
-          <NavLink href={ROUTES.workflow} label="Workflow" active={workflowActive} />
           <NavLink href={ROUTES.dashboard} label="Dashboard" active={dashboardActive} />
-          <NavLink href={ROUTES.studio} label="Conversation Studio" active={studioActive} />
         </nav>
 
         {right ? <div className="flex items-center gap-3">{right}</div> : null}

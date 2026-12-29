@@ -96,14 +96,30 @@ const NAV_ITEMS = [
   { key: "project", label: "Project session", Icon: ProjectIcon },
 ];
 
-export default function WorkspaceShell({ activeItem = null, onSelectItem, children }) {
+const SESSION_TYPE_LABEL = {
+  query: "Query session",
+  batch: "Batch session",
+  project: "Project session",
+  chat: "Old chat",
+};
+
+export default function WorkspaceShell({
+  activeItem = null,
+  onSelectItem,
+  creatingItem = null,
+  navError = "",
+  topBar = null,
+  headerRight = null,
+  children,
+}) {
   const [collapsed, setCollapsed] = useState(false);
+  const typeLabel = activeItem ? SESSION_TYPE_LABEL[activeItem] ?? "" : "";
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden">
+    <div className="fixed inset-0 flex flex-col overflow-hidden">
       <header className="shrink-0 border-b border-line/70">
         <div className="flex h-14 items-center justify-between gap-4 px-5">
-          <div className="flex min-w-0 items-center gap-4">
+          <div className="flex min-w-0 items-center gap-3">
             <a
               href={ROUTES.dashboard}
               onClick={(event) => {
@@ -111,7 +127,7 @@ export default function WorkspaceShell({ activeItem = null, onSelectItem, childr
                 navigate(ROUTES.dashboard);
               }}
               aria-label="IMG QA dashboard"
-              className="flex items-center gap-2.5 whitespace-nowrap"
+              className="flex shrink-0 items-center gap-2.5 whitespace-nowrap"
             >
               <FrameMark />
               <span className="text-[13px] font-semibold tracking-[0.08em] text-ivory">
@@ -119,28 +135,48 @@ export default function WorkspaceShell({ activeItem = null, onSelectItem, childr
               </span>
             </a>
 
-            <span className="h-4 w-px bg-line" aria-hidden="true" />
+            <span className="h-4 w-px shrink-0 bg-line" aria-hidden="true" />
 
-            <a
-              href={ROUTES.dashboard}
-              onClick={(event) => {
-                event.preventDefault();
-                navigate(ROUTES.dashboard);
-              }}
-              className="whitespace-nowrap font-mono text-[9.5px] uppercase tracking-[0.16em] text-muted transition hover:text-ivory"
-            >
-              Dashboard
-            </a>
+            <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-2 truncate">
+              <a
+                href={ROUTES.dashboard}
+                onClick={(event) => {
+                  event.preventDefault();
+                  navigate(ROUTES.dashboard);
+                }}
+                className="whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.16em] text-muted transition hover:text-ivory"
+              >
+                Dashboard
+              </a>
+              <span className="font-mono text-[10px] text-muted/60" aria-hidden="true">
+                /
+              </span>
+              <span className="whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.16em] text-ivory">
+                Studio
+              </span>
+              {typeLabel ? (
+                <>
+                  <span className="font-mono text-[10px] text-muted/60" aria-hidden="true">
+                    /
+                  </span>
+                  <span className="truncate font-mono text-[10px] uppercase tracking-[0.16em] text-amber-soft">
+                    {typeLabel}
+                  </span>
+                </>
+              ) : null}
+            </nav>
           </div>
+
+          {headerRight ? <div className="flex shrink-0 items-center gap-3">{headerRight}</div> : null}
         </div>
       </header>
 
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1 overflow-hidden">
         <aside
-          aria-label="Workspace sessions"
+          aria-label="Studio sessions"
           className={[
             "flex shrink-0 flex-col border-r border-line/70 bg-panel/70 transition-[width] duration-200",
-            collapsed ? "w-14" : "w-1/4",
+            collapsed ? "w-14" : "w-1/4 max-w-[280px] min-w-[210px]",
           ].join(" ")}
         >
           <div
@@ -151,7 +187,7 @@ export default function WorkspaceShell({ activeItem = null, onSelectItem, childr
           >
             {!collapsed ? (
               <span className="truncate font-mono text-[9.5px] uppercase tracking-[0.2em] text-muted">
-                Workspace
+                Studio
               </span>
             ) : null}
 
@@ -170,16 +206,18 @@ export default function WorkspaceShell({ activeItem = null, onSelectItem, childr
           <nav className="flex flex-col gap-1.5 p-2.5" aria-label="Session types">
             {NAV_ITEMS.map(({ key, label, Icon }) => {
               const active = activeItem === key;
+              const creating = creatingItem === key;
               return (
                 <button
                   key={key}
                   type="button"
+                  disabled={Boolean(creatingItem)}
                   onClick={() => onSelectItem(key)}
                   aria-current={active ? "page" : undefined}
                   aria-label={collapsed ? label : undefined}
                   title={collapsed ? label : undefined}
                   className={[
-                    "flex w-full items-center rounded-lg border text-left transition",
+                    "flex w-full items-center rounded-lg border text-left transition disabled:cursor-wait disabled:opacity-60",
                     collapsed ? "justify-center p-2.5" : "gap-3 px-3.5 py-3",
                     active
                       ? "border-amber/40 bg-raised text-ivory"
@@ -190,15 +228,29 @@ export default function WorkspaceShell({ activeItem = null, onSelectItem, childr
                     <Icon />
                   </span>
                   {!collapsed ? (
-                    <span className="truncate text-[13.5px] font-medium">{label}</span>
+                    <span className="truncate text-[13.5px] font-medium">
+                      {creating ? "Starting..." : label}
+                    </span>
                   ) : null}
                 </button>
               );
             })}
           </nav>
+
+          {navError && !collapsed ? (
+            <p
+              role="alert"
+              className="mx-2.5 mt-1 rounded-lg border border-ember/40 bg-ember/10 px-3 py-2 text-[11.5px] text-ember"
+            >
+              {navError}
+            </p>
+          ) : null}
         </aside>
 
-        <main className="flex min-w-0 flex-1 flex-col">{children}</main>
+        <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+          {topBar}
+          {children}
+        </main>
       </div>
     </div>
   );

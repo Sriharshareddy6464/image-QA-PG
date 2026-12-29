@@ -408,4 +408,4 @@ The 7 repository fixtures are a **curated golden/smoke set** used to confirm wir
 
 ## 9. M3 readiness
 
-All M2 closure checks above are complete, with the skips/limitations listed. M3 planning may proceed from this baseline; the implementation plan is maintained separately in `docs/m3-implementation-plan.md` and must preserve `asset_role`, `classification`, existing CV evidence keys/contracts, Query/Project/Batch workflows, original-image coordinate traceability, and the rule that person detection is never character identity recognition. M3 does not include M4 segmentation, tracking, embeddings or depth estimation.
+All M2 closure checks above are complete, with the skips/limitations listed. M3 planning may proceed from this baseline; the implementation plan is maintained separately in `docs/milestones/m3-implementation-plan.md` and must preserve `asset_role`, `classification`, existing CV evidence keys/contracts, Query/Project/Batch workflows, original-image coordinate traceability, and the rule that person detection is never character identity recognition. M3 does not include M4 segmentation, tracking, embeddings or depth estimation.

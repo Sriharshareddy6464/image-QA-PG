@@ -9,9 +9,12 @@ import QueryFilesView from "../features/query/QueryFilesView";
 import QueryRecheckView from "../features/query/QueryRecheckView";
 import QueryRedoView from "../features/query/QueryRedoView";
 import QuerySourceView from "../features/query/QuerySourceView";
+import QueryStepBar from "../features/query/QueryStepBar";
 import WorkspaceShell from "../features/query/WorkspaceShell";
 import {
+  batchStudioRoute,
   navigate,
+  projectStudioRoute,
   queryCheckRoute,
   queryFilesRoute,
   queryRecheckRoute,
@@ -20,6 +23,8 @@ import {
   replaceRoute,
   ROUTES,
 } from "../router";
+import { createBatch } from "../services/batchApi";
+import { createProject } from "../services/projectApi";
 import {
   addMasterShots,
   addRedoPromptTakes,
@@ -113,6 +118,8 @@ export default function Workspace({ mode, sessionId = null, promptId = null }) {
   const [takeErrors, setTakeErrors] = useState({});
   const [creatingNext, setCreatingNext] = useState(false);
   const [nextError, setNextError] = useState("");
+  const [creatingNavItem, setCreatingNavItem] = useState(null);
+  const [navError, setNavError] = useState("");
 
   const activeSessionIdRef = useRef(sessionId);
   const creatingPromiseRef = useRef(null);
@@ -257,9 +264,16 @@ export default function Workspace({ mode, sessionId = null, promptId = null }) {
     fetchPlan(sessionId);
   }, [mode, sessionId, fetchPlan]);
 
-  // Load latest run when entering or reloading Screen 5 or Screen 8/9 (for take 1 boxes).
+  const sessionIdLoaded = session?.id ?? null;
+  const sessionShotCount = session?.shots?.length ?? 0;
+
+  // Load latest run silently on all query steps so QueryStepBar ticks and enablement stay accurate.
+  // Skip when the session is already loaded with 0 shots (a run cannot exist yet, avoids a 404).
   useEffect(() => {
-    if ((mode !== "queryCheck" && mode !== "queryRecheck") || !sessionId) {
+    if (!sessionId) {
+      setRun(null);
+      setRunStatus("idle");
+      setRunError("");
       return;
     }
     if (seededRunRef.current && seededRunRef.current.session_id === sessionId) {
@@ -270,8 +284,17 @@ export default function Workspace({ mode, sessionId = null, promptId = null }) {
       setRunError("");
       return;
     }
-    fetchLatestRun(sessionId, { silent: mode === "queryRecheck" });
-  }, [mode, sessionId, fetchLatestRun]);
+    if (mode !== "queryCheck" && mode !== "queryRecheck") {
+      if (sessionIdLoaded !== sessionId) return;
+      if (sessionShotCount === 0) {
+        setRun(null);
+        setRunStatus("none");
+        setRunError("");
+        return;
+      }
+    }
+    fetchLatestRun(sessionId, { silent: mode !== "queryCheck" });
+  }, [mode, sessionId, sessionIdLoaded, sessionShotCount, fetchLatestRun]);
 
   // Poll latest run every 1.5s only while queued or running; stop on leave or completion.
   useEffect(() => {
@@ -308,15 +331,17 @@ export default function Workspace({ mode, sessionId = null, promptId = null }) {
     }
   }, []);
 
-  // Load redo prompts on Screen 5 (for count badge), Screen 7, and Screen 8/9.
+  // Load redo prompts silently on all query steps so QueryStepBar ticks and counts stay accurate.
   useEffect(() => {
-    if (
-      (mode !== "queryCheck" && mode !== "queryRedo" && mode !== "queryRecheck") ||
-      !sessionId
-    ) {
+    if (!sessionId) {
+      setRedoPrompts([]);
+      setRedoStatus("idle");
+      setRedoError("");
       return;
     }
-    fetchRedoPrompts(sessionId, { silent: mode === "queryCheck" });
+    fetchRedoPrompts(sessionId, {
+      silent: mode !== "queryRedo" && mode !== "queryRecheck",
+    });
   }, [mode, sessionId, fetchRedoPrompts]);
 
   // Poll redo prompts every 1.5s while any take has check_status === "waiting".
@@ -657,7 +682,7 @@ export default function Workspace({ mode, sessionId = null, promptId = null }) {
       return next;
     });
 
-    enqueueMutation(async () => {
+    return enqueueMutation(async () => {
       try {
         const updatedRun = await updateRunResult(targetId, fileId, patch);
         if (activeSessionIdRef.current !== targetId || !updatedRun) return;
@@ -716,6 +741,7 @@ export default function Workspace({ mode, sessionId = null, promptId = null }) {
           ...prev,
           [fileId]: err?.message || "Could not save change.",
         }));
+        throw err;
       } finally {
         for (const key of fieldKeys) {
           const mapKey = `${fileId}:${key}`;
@@ -967,43 +993,49 @@ export default function Workspace({ mode, sessionId = null, promptId = null }) {
     }
   }
 
-  const activeItem =
-    mode === "queryDraft" ||
-    mode === "querySource" ||
-    mode === "queryFiles" ||
-    mode === "queryCheck" ||
-    mode === "queryRedo" ||
-    mode === "queryRecheck"
-      ? "query"
-      : mode === "batch"
-        ? "batch"
-        : mode === "project"
-          ? "project"
-          : null;
-
-  function handleSelectItem(key) {
-    if (key === "query") {
-      if (
-        mode === "queryDraft" ||
-        mode === "querySource" ||
-        mode === "queryFiles" ||
-        mode === "queryCheck" ||
-        mode === "queryRedo" ||
-        mode === "queryRecheck"
-      ) {
-        return;
+  async function handleSelectItem(key) {
+    if (key === "query" || creatingNavItem) return;
+    setNavError("");
+    setCreatingNavItem(key);
+    try {
+      if (key === "batch") {
+        const batch = await createBatch();
+        navigate(batchStudioRoute(batch.batch_id));
+      } else if (key === "project") {
+        const project = await createProject();
+        navigate(projectStudioRoute(project.project_id));
       }
-      navigate(ROUTES.workspaceQuery);
-      return;
-    }
-    if (key === "batch") {
-      navigate(ROUTES.workspaceBatch);
-      return;
-    }
-    if (key === "project") {
-      navigate(ROUTES.workspaceProject);
+    } catch (err) {
+      setNavError(err?.message || "Could not start a new session.");
+    } finally {
+      setCreatingNavItem(null);
     }
   }
+
+  function handleSelectStep(stepNum) {
+    const id = session?.id || sessionId;
+    if (stepNum === 1) {
+      navigate(id ? querySourceRoute(id) : ROUTES.studioQuery);
+      return;
+    }
+    if (!id) return;
+    if (stepNum === 2) {
+      navigate(queryFilesRoute(id));
+    } else if (stepNum === 3) {
+      navigate(queryCheckRoute(id));
+    } else if (stepNum === 4) {
+      navigate(queryRedoRoute(id));
+    }
+  }
+
+  const currentStep =
+    mode === "queryFiles"
+      ? 2
+      : mode === "queryCheck"
+        ? 3
+        : mode === "queryRedo" || mode === "queryRecheck"
+          ? 4
+          : 1;
 
   function renderLoadError() {
     return (
@@ -1048,15 +1080,7 @@ export default function Workspace({ mode, sessionId = null, promptId = null }) {
 
   let content = null;
 
-  if (mode === "empty") {
-    content = <div className="flex-1" />;
-  } else if (mode === "batch" || mode === "project") {
-    content = (
-      <div className="flex flex-1 items-center justify-center px-8">
-        <p className="text-[15px] text-muted">Not built yet</p>
-      </div>
-    );
-  } else if (loadStatus === "loading") {
+  if (loadStatus === "loading") {
     content = (
       <div className="flex flex-1 items-center justify-center px-8">
         <p className="text-[14px] text-muted">Loading session...</p>
@@ -1186,8 +1210,27 @@ export default function Workspace({ mode, sessionId = null, promptId = null }) {
     );
   }
 
+  const stepBar =
+    loadStatus === "ready" && session ? (
+      <QueryStepBar
+        currentStep={currentStep}
+        hasSessionId={Boolean(session.id)}
+        hasMaster={(session.masterShots?.length ?? 0) > 0}
+        hasShots={(session.shots?.length ?? 0) > 0}
+        run={run}
+        redoPrompts={redoPrompts}
+        onSelectStep={handleSelectStep}
+      />
+    ) : null;
+
   return (
-    <WorkspaceShell activeItem={activeItem} onSelectItem={handleSelectItem}>
+    <WorkspaceShell
+      activeItem="query"
+      onSelectItem={handleSelectItem}
+      creatingItem={creatingNavItem}
+      navError={navError}
+      topBar={stepBar}
+    >
       {content}
     </WorkspaceShell>
   );

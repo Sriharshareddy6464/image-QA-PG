@@ -1,7 +1,7 @@
 # Object detection evaluation (M3.1)
 
 This document records the M3.1 evaluation of local ONNX object-detection
-candidates for the M3 plan (`docs/m3-implementation-plan.md`). M3.1 is an
+candidates for the M3 plan (`docs/milestones/m3-implementation-plan.md`). M3.1 is an
 evaluation and selection stage only:
 
 - No detection engine, evidence contract, health endpoint, Project/Query/Batch
@@ -75,7 +75,7 @@ details are in `backend/scripts/fixtures/detection/SOURCES.md`.
 All eight `prod_*.jpg` images were generated for this evaluation with the Qoder
 ImageGen tool on 2026-12-20 from text prompts, then converted from the
 generated PNG to JPEG quality 92 with no crop or resize. Original generated
-PNGs remain outside the repository under `vibe_images/` and are named in
+PNGs remain inside the repository under `docs/sample-images/` and are named in
 `SOURCES.md`. They contain no third-party source imagery.
 
 | Fixture | Dimensions | Expected objects (scored) | Tags / purpose |

@@ -1,8 +1,8 @@
 # M3 Implementation Plan — Object Detection
 
 Status: planning only. No M3 implementation code has been started.
-Prerequisite: M2 closure checks are complete (`docs/m2-closure.md`, commits `d33e601` and `a7041d6`).
-Roadmap reference: `visioninteligence.md` M3.1-M3.6 and acceptance criteria. M4 (segmentation), M6 tracking, M7 embeddings and depth estimation remain out of scope for M3.
+Prerequisite: M2 closure checks are complete (`docs/milestones/m2-closure.md`, commits `d33e601` and `a7041d6`).
+Roadmap reference: `docs/planning/visioninteligence.md` M3.1-M3.6 and acceptance criteria. M4 (segmentation), M6 tracking, M7 embeddings and depth estimation remain out of scope for M3.
 
 ## 1. Goals and non-negotiable constraints
 
@@ -47,7 +47,7 @@ Record for each candidate:
 - Accuracy on the detection fixture set: person/common-object precision/recall/mAP at IoU 0.5 (per-class and grouped), multiple-object recall, large-image small-object recall, duplicate/NMS behavior.
 - Class coverage matrix against M3.2; local/offline execution; compatibility with current Python 3.11 container.
 
-Selection gate: choose one primary model based on measured results, size, latency, license and class coverage; write `docs/object-detection-evaluation.md` with actual commands/tables/skips/limits and record the chosen model/version/checksum/license in code and evidence. **Do not claim a candidate works without executing it.** If no candidate satisfies person/common-object coverage and acceptable CPU performance, stop and report the blocker before integration.
+Selection gate: choose one primary model based on measured results, size, latency, license and class coverage; write `docs/evaluations/object-detection-evaluation.md` with actual commands/tables/skips/limits and record the chosen model/version/checksum/license in code and evidence. **Do not claim a candidate works without executing it.** If no candidate satisfies person/common-object coverage and acceptable CPU performance, stop and report the blocker before integration.
 
 ### Model provisioning
 
@@ -184,7 +184,7 @@ Add `backend/scripts/check_detection.py` (real local model path; explicit skip/f
 5. **Visualization alignment**: preview/frontend overlay uses original image coordinates; draw test confirms plotted corners align with source pixels; original image bytes/hash unchanged before/after visualization; browser overlay checked in interactive flow.
 6. **APIs and traceability**: Query analysis + `/detections`, Batch `/detections` return structured JSON with asset/session/batch traceability, original dimensions/coords, model provenance, class coverage, filtered list; existing analysis/evidence payload keys unchanged; existing Query/Batch/Project tests pass.
 7. **M2 preservation**: `asset_role` metadata-only behavior unchanged; `classification` fixture predictions/labels unchanged (except person count may now be populated from real accepted detections when detection available); role-separation HTTP test still passes; existing seven-module health keys preserved; segmentation/depth remain disabled and M4/M6/M7 fields absent.
-8. **Regression suite** to run and record with exact commands/results/skips in `docs/m3-closure.md` (or equivalent):
+8. **Regression suite** to run and record with exact commands/results/skips in `docs/milestones/m3-closure.md` (or equivalent):
    - `check_detection.py --base-url ...` (real detector; record model/fixture results).
    - `check_cv_foundation.py --base-url ...` (detection threshold check now passes when model installed; note any env skip).
    - `check_classification.py --base-url ...`.
@@ -197,11 +197,11 @@ Add `backend/scripts/check_detection.py` (real local model path; explicit skip/f
 
 ## 10. Implementation sequence and commit boundaries
 
-1. **M3.1 evaluation**: fixtures/license manifest, `benchmark_detection.py`, `download_detection_model.py`, `docs/object-detection-evaluation.md`; execute benchmark, select and pin model; resolve Door/Window/Building coverage and license gate.
+1. **M3.1 evaluation**: fixtures/license manifest, `benchmark_detection.py`, `download_detection_model.py`, `docs/evaluations/object-detection-evaluation.md`; execute benchmark, select and pin model; resolve Door/Window/Building coverage and license gate.
 2. **Contract/config/registry**: taxonomy, detector refactor (IDs, coordinates, filtering/candidates, provenance), config/env/requirements, downloader tests.
 3. **Engine + persistence + APIs (M3.6)**: verify spatial/classification compatibility, add Query/Batch detection endpoints and traceability, tests.
 4. **Visualization (M3.5)**: preview endpoint and frontend overlay/list + tests.
-5. **Closure**: full regression suite, `docs/m3-closure.md` with actual commands/results/skips/limitations, update README; commit milestones separately; do not push.
+5. **Closure**: full regression suite, `docs/milestones/m3-closure.md` with actual commands/results/skips/limitations, update README; commit milestones separately; do not push.
 
 ## 11. Risks and decisions required during M3.1
 

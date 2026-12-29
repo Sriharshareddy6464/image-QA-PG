@@ -283,14 +283,16 @@ function RedoPromptCard({
                 Saved
               </span>
             ) : null}
-            <button
-              type="button"
-              disabled={textLocked || !textDirty || savingText}
-              onClick={handleSave}
-              className="rounded-lg border border-line bg-raised px-3 py-1 font-mono text-[9.5px] uppercase tracking-[0.14em] text-ivory transition hover:border-amber/60 hover:text-amber disabled:cursor-not-allowed disabled:opacity-45"
-            >
-              {savingText ? "Saving..." : "Save"}
-            </button>
+            {!textLocked ? (
+              <button
+                type="button"
+                disabled={!textDirty || savingText}
+                onClick={handleSave}
+                className="rounded-lg border border-line bg-raised px-3 py-1 font-mono text-[9.5px] uppercase tracking-[0.14em] text-ivory transition hover:border-amber/60 hover:text-amber disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                {savingText ? "Saving..." : "Save"}
+              </button>
+            ) : null}
           </div>
         </div>
         <textarea
@@ -483,7 +485,7 @@ export default function QueryRedoView({
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-8 py-6">
+      <div className="relative flex-1 overflow-y-auto px-8 py-6">
         <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 pb-8">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <h1 className="font-display text-[32px] leading-tight text-ivory">Redo prompts</h1>
