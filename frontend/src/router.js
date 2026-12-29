@@ -3,8 +3,32 @@ import { useEffect, useState } from "react";
 export const ROUTES = {
   workflow: "/",
   dashboard: "/dashboard",
+  workspace: "/workspace",
+  workspaceQuery: "/workspace/query",
+  workspaceBatch: "/workspace/batch",
+  workspaceProject: "/workspace/project",
   studio: "/studio",
 };
+
+export function querySourceRoute(sessionId) {
+  return `${ROUTES.workspace}/query/${encodeURIComponent(sessionId)}`;
+}
+
+export function queryFilesRoute(sessionId) {
+  return `${ROUTES.workspace}/query/${encodeURIComponent(sessionId)}/files`;
+}
+
+export function queryCheckRoute(sessionId) {
+  return `${ROUTES.workspace}/query/${encodeURIComponent(sessionId)}/check`;
+}
+
+export function queryRedoRoute(sessionId) {
+  return `${ROUTES.workspace}/query/${encodeURIComponent(sessionId)}/redo`;
+}
+
+export function queryRecheckRoute(sessionId, promptId) {
+  return `${ROUTES.workspace}/query/${encodeURIComponent(sessionId)}/redo/${encodeURIComponent(promptId)}`;
+}
 
 export function dashboardSessionRoute(sessionId) {
   return `${ROUTES.dashboard}/${encodeURIComponent(sessionId)}`;
@@ -39,7 +63,42 @@ export function matchRoute(path) {
 
   if (clean === ROUTES.workflow) return { name: "workflow", params: {} };
   if (clean === ROUTES.dashboard) return { name: "dashboard", params: {} };
+  if (clean === ROUTES.workspace) return { name: "workspace", params: {} };
+  if (clean === ROUTES.workspaceQuery) return { name: "queryDraft", params: {} };
+  if (clean === ROUTES.workspaceBatch) return { name: "workspaceBatch", params: {} };
+  if (clean === ROUTES.workspaceProject) return { name: "workspaceProject", params: {} };
   if (clean === ROUTES.studio) return { name: "studio", params: {} };
+
+  const queryRecheck = clean.match(/^\/workspace\/query\/([^/]+)\/redo\/([^/]+)$/);
+  if (queryRecheck) {
+    return {
+      name: "queryRecheck",
+      params: {
+        sessionId: decodeURIComponent(queryRecheck[1]),
+        promptId: decodeURIComponent(queryRecheck[2]),
+      },
+    };
+  }
+
+  const queryRedo = clean.match(/^\/workspace\/query\/([^/]+)\/redo$/);
+  if (queryRedo) {
+    return { name: "queryRedo", params: { sessionId: decodeURIComponent(queryRedo[1]) } };
+  }
+
+  const queryCheck = clean.match(/^\/workspace\/query\/([^/]+)\/check$/);
+  if (queryCheck) {
+    return { name: "queryCheck", params: { sessionId: decodeURIComponent(queryCheck[1]) } };
+  }
+
+  const queryFiles = clean.match(/^\/workspace\/query\/([^/]+)\/files$/);
+  if (queryFiles) {
+    return { name: "queryFiles", params: { sessionId: decodeURIComponent(queryFiles[1]) } };
+  }
+
+  const querySource = clean.match(/^\/workspace\/query\/([^/]+)$/);
+  if (querySource) {
+    return { name: "querySource", params: { sessionId: decodeURIComponent(querySource[1]) } };
+  }
 
   const query = clean.match(/^\/dashboard\/query\/([^/]+)$/);
   if (query) {

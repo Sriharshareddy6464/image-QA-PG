@@ -1,0 +1,299 @@
+{
+  "topic": "film_genres_movements",
+  "entries": [
+    {
+      "id": "drama",
+      "name": "drama",
+      "aliases": [
+        "dramatic film"
+      ],
+      "definition": "A narrative category centered on character conflict and consequential choices.",
+      "category": "film_genres_movements",
+      "how_to_recognise": "A narrative category centered on character conflict and consequential choices.",
+      "prompt_terms": [
+        "drama"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "comedy",
+      "name": "comedy",
+      "aliases": [
+        "comic film"
+      ],
+      "definition": "A narrative category organized around humor, play, or comic reversals.",
+      "category": "film_genres_movements",
+      "how_to_recognise": "A narrative category organized around humor, play, or comic reversals.",
+      "prompt_terms": [
+        "comedy"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "thriller",
+      "name": "thriller",
+      "aliases": [
+        "suspense film"
+      ],
+      "definition": "A suspense-led category built around uncertainty, danger, or pursuit.",
+      "category": "film_genres_movements",
+      "how_to_recognise": "A suspense-led category built around uncertainty, danger, or pursuit.",
+      "prompt_terms": [
+        "thriller"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "horror",
+      "name": "horror",
+      "aliases": [
+        "horror film"
+      ],
+      "definition": "A category designed to evoke fear, dread, or unease.",
+      "category": "film_genres_movements",
+      "how_to_recognise": "A category designed to evoke fear, dread, or unease.",
+      "prompt_terms": [
+        "horror"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "romance",
+      "name": "romance",
+      "aliases": [
+        "romantic film"
+      ],
+      "definition": "A narrative category centered on an intimate relationship and its development.",
+      "category": "film_genres_movements",
+      "how_to_recognise": "A narrative category centered on an intimate relationship and its development.",
+      "prompt_terms": [
+        "romance"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "science_fiction",
+      "name": "science fiction",
+      "aliases": [
+        "sci-fi",
+        "SF"
+      ],
+      "definition": "Speculative stories organized around imagined science, technology, or futures.",
+      "category": "film_genres_movements",
+      "how_to_recognise": "Speculative stories organized around imagined science, technology, or futures.",
+      "prompt_terms": [
+        "science fiction"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "fantasy",
+      "name": "fantasy",
+      "aliases": [
+        "fantasy film"
+      ],
+      "definition": "Stories involving impossible or magical elements treated as part of the world.",
+      "category": "film_genres_movements",
+      "how_to_recognise": "Stories involving impossible or magical elements treated as part of the world.",
+      "prompt_terms": [
+        "fantasy"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "documentary",
+      "name": "documentary",
+      "aliases": [
+        "nonfiction film"
+      ],
+      "definition": "A nonfiction moving-image work shaped around real subjects and events.",
+      "category": "film_genres_movements",
+      "how_to_recognise": "A nonfiction moving-image work shaped around real subjects and events.",
+      "prompt_terms": [
+        "documentary"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "western",
+      "name": "western",
+      "aliases": [
+        "western film"
+      ],
+      "definition": "A genre associated with frontier settings and conflicts over land, law, or survival.",
+      "category": "film_genres_movements",
+      "how_to_recognise": "A genre associated with frontier settings and conflicts over land, law, or survival.",
+      "prompt_terms": [
+        "western"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "musical",
+      "name": "musical",
+      "aliases": [
+        "film musical"
+      ],
+      "definition": "A film where songs or dance are integrated into its storytelling.",
+      "category": "film_genres_movements",
+      "how_to_recognise": "A film where songs or dance are integrated into its storytelling.",
+      "prompt_terms": [
+        "musical"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "film_noir",
+      "name": "film noir",
+      "aliases": [
+        "noir"
+      ],
+      "definition": "A cycle label associated with crime, moral uncertainty, and shadowed urban images.",
+      "category": "film_genres_movements",
+      "how_to_recognise": "A cycle label associated with crime, moral uncertainty, and shadowed urban images.",
+      "prompt_terms": [
+        "film noir"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "neorealism",
+      "name": "Italian neorealism",
+      "aliases": [
+        "neorealism",
+        "neo-realism"
+      ],
+      "definition": "A postwar Italian movement associated with location shooting and everyday social life.",
+      "category": "film_genres_movements",
+      "how_to_recognise": "A postwar Italian movement associated with location shooting and everyday social life.",
+      "prompt_terms": [
+        "Italian neorealism"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "french_new_wave",
+      "name": "French New Wave",
+      "aliases": [
+        "nouvelle vague",
+        "French New Wave"
+      ],
+      "definition": "A postwar French movement known for personal authorship and formal experimentation.",
+      "category": "film_genres_movements",
+      "how_to_recognise": "A postwar French movement known for personal authorship and formal experimentation.",
+      "prompt_terms": [
+        "French New Wave"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "german_expressionism",
+      "name": "German Expressionism",
+      "aliases": [
+        "German Expressionist cinema"
+      ],
+      "definition": "A historical cinema movement using stylized spaces, stark light, and distorted forms.",
+      "category": "film_genres_movements",
+      "how_to_recognise": "A historical cinema movement using stylized spaces, stark light, and distorted forms.",
+      "prompt_terms": [
+        "German Expressionism"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "soviet_montage",
+      "name": "Soviet montage",
+      "aliases": [
+        "montage movement",
+        "Soviet montage movement"
+      ],
+      "definition": "A film movement emphasizing meaning created by the collision and ordering of shots.",
+      "category": "film_genres_movements",
+      "how_to_recognise": "A film movement emphasizing meaning created by the collision and ordering of shots.",
+      "prompt_terms": [
+        "Soviet montage"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "italian_giallo",
+      "name": "giallo",
+      "aliases": [
+        "Italian giallo"
+      ],
+      "definition": "An Italian thriller tradition marked by mystery, stylized violence, and heightened design.",
+      "category": "film_genres_movements",
+      "how_to_recognise": "An Italian thriller tradition marked by mystery, stylized violence, and heightened design.",
+      "prompt_terms": [
+        "giallo"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "action_genre",
+      "name": "action film genre",
+      "aliases": [
+        "action film",
+        "action movie"
+      ],
+      "definition": "A broad genre category organized around physical conflict, pursuit, or spectacle.",
+      "category": "film_genres_movements",
+      "how_to_recognise": "Look for a narrative organized around conflict, pursuit, and physical set pieces.",
+      "prompt_terms": [
+        "action cinema"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": false,
+      "source": null,
+      "status": "draft"
+    }
+  ]
+}

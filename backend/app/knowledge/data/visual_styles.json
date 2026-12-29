@@ -1,0 +1,447 @@
+{
+  "topic": "visual_styles",
+  "entries": [
+    {
+      "id": "live_action",
+      "name": "live action",
+      "aliases": [
+        "live-action",
+        "photographed performance"
+      ],
+      "definition": "Recorded performances, locations, or objects presented as photographed moving images.",
+      "category": "visual_styles",
+      "how_to_recognise": "Recorded performances, locations, or objects presented as photographed moving images.",
+      "prompt_terms": [
+        "live action"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "two_d_animation",
+      "name": "2D animation",
+      "aliases": [
+        "2D",
+        "cel animation",
+        "hand-drawn animation"
+      ],
+      "definition": "Images are drawn or assembled on a plane and shown in successive frames.",
+      "category": "visual_styles",
+      "how_to_recognise": "Images are drawn or assembled on a plane and shown in successive frames.",
+      "prompt_terms": [
+        "2D animation"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "three_d_animation",
+      "name": "3D animation",
+      "aliases": [
+        "3D animation",
+        "CG animation",
+        "computer animation"
+      ],
+      "definition": "Digitally modeled three-dimensional scenes are rendered into successive images.",
+      "category": "visual_styles",
+      "how_to_recognise": "Digitally modeled three-dimensional scenes are rendered into successive images.",
+      "prompt_terms": [
+        "3D animation"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "stop_motion",
+      "name": "stop motion",
+      "aliases": [
+        "stop-motion",
+        "frame-by-frame physical animation"
+      ],
+      "definition": "Physical subjects are moved between individually photographed frames.",
+      "category": "visual_styles",
+      "how_to_recognise": "Physical subjects are moved between individually photographed frames.",
+      "prompt_terms": [
+        "stop motion"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "anime",
+      "name": "anime",
+      "aliases": [
+        "Japanese animation"
+      ],
+      "definition": "A broad animation tradition associated with Japanese production and visual conventions.",
+      "category": "visual_styles",
+      "how_to_recognise": "A broad animation tradition associated with Japanese production and visual conventions.",
+      "prompt_terms": [
+        "anime"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "manga",
+      "name": "manga",
+      "aliases": [
+        "Japanese comics"
+      ],
+      "definition": "A broad Japanese comics tradition using sequential drawn panels and graphic storytelling.",
+      "category": "visual_styles",
+      "how_to_recognise": "A broad Japanese comics tradition using sequential drawn panels and graphic storytelling.",
+      "prompt_terms": [
+        "manga"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "comics",
+      "name": "comics",
+      "aliases": [
+        "sequential art",
+        "graphic narrative"
+      ],
+      "definition": "Narrative imagery organized through panels, marks, and written elements.",
+      "category": "visual_styles",
+      "how_to_recognise": "Narrative imagery organized through panels, marks, and written elements.",
+      "prompt_terms": [
+        "comics"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "illustration",
+      "name": "illustration",
+      "aliases": [
+        "editorial illustration",
+        "book illustration"
+      ],
+      "definition": "An authored image made to explain, accompany, or communicate an idea.",
+      "category": "visual_styles",
+      "how_to_recognise": "An authored image made to explain, accompany, or communicate an idea.",
+      "prompt_terms": [
+        "illustration"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "painting",
+      "name": "painting",
+      "aliases": [
+        "painted image",
+        "pictorial art"
+      ],
+      "definition": "An image built through applied pigment or digital painting marks.",
+      "category": "visual_styles",
+      "how_to_recognise": "An image built through applied pigment or digital painting marks.",
+      "prompt_terms": [
+        "painting"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "impressionism",
+      "name": "Impressionism",
+      "aliases": [
+        "impressionist"
+      ],
+      "definition": "A painting movement associated with transient light, visible strokes, and everyday scenes.",
+      "category": "visual_styles",
+      "how_to_recognise": "A painting movement associated with transient light, visible strokes, and everyday scenes.",
+      "prompt_terms": [
+        "Impressionism"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "cubism",
+      "name": "Cubism",
+      "aliases": [
+        "cubist"
+      ],
+      "definition": "An art movement that breaks subjects into interacting geometric viewpoints and planes.",
+      "category": "visual_styles",
+      "how_to_recognise": "An art movement that breaks subjects into interacting geometric viewpoints and planes.",
+      "prompt_terms": [
+        "Cubism"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "expressionism",
+      "name": "Expressionism",
+      "aliases": [
+        "expressionist"
+      ],
+      "definition": "An art movement that distorts form or color to intensify subjective feeling.",
+      "category": "visual_styles",
+      "how_to_recognise": "An art movement that distorts form or color to intensify subjective feeling.",
+      "prompt_terms": [
+        "Expressionism"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "surrealism",
+      "name": "Surrealism",
+      "aliases": [
+        "surrealist"
+      ],
+      "definition": "An art movement that joins unexpected images and dreamlike associations.",
+      "category": "visual_styles",
+      "how_to_recognise": "An art movement that joins unexpected images and dreamlike associations.",
+      "prompt_terms": [
+        "Surrealism"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "madhubani",
+      "name": "Madhubani painting",
+      "aliases": [
+        "Mithila painting",
+        "Madhubani"
+      ],
+      "definition": "A regional painting tradition from Mithila known for patterned fills and outlined figures.",
+      "category": "visual_styles",
+      "how_to_recognise": "A regional painting tradition from Mithila known for patterned fills and outlined figures.",
+      "prompt_terms": [
+        "Madhubani painting"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "warli",
+      "name": "Warli art",
+      "aliases": [
+        "Warli painting",
+        "Warli"
+      ],
+      "definition": "A Maharashtra Adivasi painting tradition using pared-down figures and rhythmic scenes.",
+      "category": "visual_styles",
+      "how_to_recognise": "A Maharashtra Adivasi painting tradition using pared-down figures and rhythmic scenes.",
+      "prompt_terms": [
+        "Warli art"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "pattachitra",
+      "name": "Pattachitra",
+      "aliases": [
+        "Patachitra",
+        "Odisha scroll painting"
+      ],
+      "definition": "A traditional eastern Indian painted-cloth or scroll practice with outlined narrative figures.",
+      "category": "visual_styles",
+      "how_to_recognise": "A traditional eastern Indian painted-cloth or scroll practice with outlined narrative figures.",
+      "prompt_terms": [
+        "Pattachitra"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "tanjore",
+      "name": "Thanjavur painting",
+      "aliases": [
+        "Tanjore painting",
+        "Tanjore"
+      ],
+      "definition": "A South Indian panel-painting tradition noted for devotional subjects and raised ornament.",
+      "category": "visual_styles",
+      "how_to_recognise": "A South Indian panel-painting tradition noted for devotional subjects and raised ornament.",
+      "prompt_terms": [
+        "Thanjavur painting"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "ukiyo_e",
+      "name": "ukiyo-e",
+      "aliases": [
+        "Japanese woodblock print"
+      ],
+      "definition": "A historical Japanese print tradition depicting actors, landscapes, and urban life.",
+      "category": "visual_styles",
+      "how_to_recognise": "A historical Japanese print tradition depicting actors, landscapes, and urban life.",
+      "prompt_terms": [
+        "ukiyo-e"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "chinese_ink",
+      "name": "Chinese ink painting",
+      "aliases": [
+        "shui-mo",
+        "ink wash painting"
+      ],
+      "definition": "A brush-and-ink tradition using line, wash, and unpainted paper as expressive space.",
+      "category": "visual_styles",
+      "how_to_recognise": "A brush-and-ink tradition using line, wash, and unpainted paper as expressive space.",
+      "prompt_terms": [
+        "Chinese ink painting"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "photography",
+      "name": "photography",
+      "aliases": [
+        "still photography",
+        "photographic image"
+      ],
+      "definition": "Image-making that records light through a camera or sensor.",
+      "category": "visual_styles",
+      "how_to_recognise": "Image-making that records light through a camera or sensor.",
+      "prompt_terms": [
+        "photography"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "pixel_art",
+      "name": "pixel art",
+      "aliases": [
+        "raster sprite art"
+      ],
+      "definition": "Digital imagery built from deliberately visible pixel-scale color blocks.",
+      "category": "visual_styles",
+      "how_to_recognise": "Digital imagery built from deliberately visible pixel-scale color blocks.",
+      "prompt_terms": [
+        "pixel art"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "vector_art",
+      "name": "vector art",
+      "aliases": [
+        "flat vector illustration"
+      ],
+      "definition": "Illustration built from scalable geometric paths and regions of color.",
+      "category": "visual_styles",
+      "how_to_recognise": "Illustration built from scalable geometric paths and regions of color.",
+      "prompt_terms": [
+        "vector art"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "low_poly",
+      "name": "low-poly 3D",
+      "aliases": [
+        "low polygon",
+        "low poly"
+      ],
+      "definition": "Three-dimensional forms are intentionally built from visibly sparse polygon planes.",
+      "category": "visual_styles",
+      "how_to_recognise": "Three-dimensional forms are intentionally built from visibly sparse polygon planes.",
+      "prompt_terms": [
+        "low-poly 3D"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "photoreal_cgi",
+      "name": "photoreal CGI",
+      "aliases": [
+        "photorealistic rendering",
+        "realistic 3D"
+      ],
+      "definition": "Computer-rendered imagery aims to resemble photographic light and materials.",
+      "category": "visual_styles",
+      "how_to_recognise": "Computer-rendered imagery aims to resemble photographic light and materials.",
+      "prompt_terms": [
+        "photoreal CGI"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "check_style",
+      "name": "style",
+      "aliases": [
+        "style"
+      ],
+      "definition": "Rendering medium, palette, lighting mood, and image-making treatment.",
+      "category": "visual_styles",
+      "how_to_recognise": "Rendering medium, palette, lighting mood, and image-making treatment.",
+      "prompt_terms": [
+        "style"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    }
+  ]
+}

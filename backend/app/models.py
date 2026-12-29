@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from sqlalchemy import Float, ForeignKey, Index, Integer, String, Text
+from sqlalchemy import Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint, text as sa_text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.services.database import Base
@@ -123,6 +123,234 @@ class ProjectMessageRow(Base):
     created_at: Mapped[str] = mapped_column(String(40), nullable=False)
 
     project: Mapped[ProjectRow] = relationship(back_populates="messages", passive_deletes=True)
+
+
+class QuerySessionRow(Base):
+    __tablename__ = "query_sessions"
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    created_at: Mapped[str] = mapped_column(String(40), nullable=False)
+    updated_at: Mapped[str] = mapped_column(String(40), nullable=False)
+
+    files: Mapped[list[QuerySessionFileRow]] = relationship(
+        back_populates="query_session",
+        passive_deletes=True,
+        order_by="QuerySessionFileRow.seq",
+        cascade="all, delete-orphan",
+    )
+
+
+class QuerySessionFileRow(Base):
+    __tablename__ = "query_session_files"
+    __table_args__ = (
+        Index("idx_query_session_files_session_kind", "query_session_id", "kind", "seq"),
+    )
+
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    query_session_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("query_sessions.id", ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    storage_key: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)
+    mime_type: Mapped[str] = mapped_column(String(128), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[str] = mapped_column(String(40), nullable=False)
+
+    query_session: Mapped[QuerySessionRow] = relationship(
+        back_populates="files", passive_deletes=True
+    )
+
+
+class QueryRunRow(Base):
+    __tablename__ = "query_runs"
+    __table_args__ = (
+        Index(
+            "uq_query_runs_active_session",
+            "session_id",
+            unique=True,
+            sqlite_where=sa_text("status IN ('queued', 'running')"),
+            postgresql_where=sa_text("status IN ('queued', 'running')"),
+        ),
+        Index("idx_query_runs_session_created", "session_id", "created_at"),
+    )
+
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    session_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("query_sessions.id", ondelete="CASCADE"), nullable=False
+    )
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    total: Mapped[int] = mapped_column(Integer, nullable=False)
+    done: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[str] = mapped_column(String(40), nullable=False)
+    finished_at: Mapped[str | None] = mapped_column(String(40), nullable=True)
+
+    results: Mapped[list[QueryRunResultRow]] = relationship(
+        back_populates="run",
+        passive_deletes=True,
+        order_by="QueryRunResultRow.seq",
+        cascade="all, delete-orphan",
+    )
+
+
+class QueryRunResultRow(Base):
+    __tablename__ = "query_run_results"
+    __table_args__ = (Index("idx_query_run_results_run", "run_id", "seq"),)
+
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    run_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("query_runs.id", ondelete="CASCADE"), nullable=False
+    )
+    file_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="waiting")
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    width: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    height: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    detections_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    master_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    sort_status: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    sort_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    auto_master_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    auto_sort_status: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    user_master_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    sheet_master_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    master_source: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    expected_json: Mapped[str | None] = mapped_column(Text, nullable=True)
+    people_found: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    verdict: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    run: Mapped[QueryRunRow] = relationship(back_populates="results", passive_deletes=True)
+
+
+class QueryRedoCounterRow(Base):
+    __tablename__ = "query_redo_counters"
+
+    session_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("query_sessions.id", ondelete="CASCADE"), primary_key=True
+    )
+    next_code: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+
+
+class QueryRedoPromptRow(Base):
+    __tablename__ = "query_redo_prompts"
+    __table_args__ = (
+        UniqueConstraint("session_id", "code", name="uq_query_redo_prompts_session_code"),
+        Index("idx_query_redo_prompts_session_seq", "session_id", "seq"),
+    )
+
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    session_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("query_sessions.id", ondelete="CASCADE"), nullable=False
+    )
+    code: Mapped[str] = mapped_column(String(16), nullable=False)
+    mode: Mapped[str] = mapped_column(String(16), nullable=False)
+    file_ids_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    master_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    versions_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    next_take: Mapped[int] = mapped_column(Integer, nullable=False, default=2)
+    created_at: Mapped[str] = mapped_column(String(40), nullable=False)
+    updated_at: Mapped[str] = mapped_column(String(40), nullable=False)
+
+    takes: Mapped[list[QueryRedoTakeRow]] = relationship(
+        back_populates="prompt",
+        passive_deletes=True,
+        order_by="QueryRedoTakeRow.seq",
+        cascade="all, delete-orphan",
+    )
+
+
+class QueryRedoTakeRow(Base):
+    __tablename__ = "query_redo_takes"
+    __table_args__ = (
+        UniqueConstraint("prompt_id", "take", name="uq_query_redo_takes_prompt_take"),
+        Index("idx_query_redo_takes_prompt_seq", "prompt_id", "seq"),
+    )
+
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    id: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    prompt_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("query_redo_prompts.id", ondelete="CASCADE"), nullable=False
+    )
+    session_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    take: Mapped[int] = mapped_column(Integer, nullable=False)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    storage_key: Mapped[str] = mapped_column(String(192), unique=True, nullable=False)
+    mime_type: Mapped[str] = mapped_column(String(128), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[str] = mapped_column(String(40), nullable=False)
+    check_status: Mapped[str] = mapped_column(String(16), nullable=False, default="none")
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    width: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    height: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    detections_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    master_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    sort_status: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    sort_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    verdict: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    prompt: Mapped[QueryRedoPromptRow] = relationship(back_populates="takes", passive_deletes=True)
+
+
+class QueryPlanSceneRow(Base):
+    __tablename__ = "query_plan_scenes"
+    __table_args__ = (
+        UniqueConstraint("session_id", "scene", name="uq_query_plan_scenes_session_scene"),
+        Index("idx_query_plan_scenes_session", "session_id", "scene"),
+    )
+
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    session_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("query_sessions.id", ondelete="CASCADE"), nullable=False
+    )
+    scene: Mapped[int] = mapped_column(Integer, nullable=False)
+    prompt: Mapped[str | None] = mapped_column(Text, nullable=True)
+    people_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    people_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    master_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
+class QueryPlanShotRow(Base):
+    __tablename__ = "query_plan_shots"
+    __table_args__ = (
+        UniqueConstraint("session_id", "number", name="uq_query_plan_shots_session_number"),
+        Index("idx_query_plan_shots_session", "session_id", "seq"),
+    )
+
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    session_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("query_sessions.id", ondelete="CASCADE"), nullable=False
+    )
+    number: Mapped[int] = mapped_column(Integer, nullable=False)
+    scene: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    type: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    is_insert: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    reuse_of: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    people_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    line: Mapped[str | None] = mapped_column(Text, nullable=True)
+    camera_prompt: Mapped[str | None] = mapped_column(Text, nullable=True)
+    file_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+
+
+class QueryPlanProblemRow(Base):
+    __tablename__ = "query_plan_problems"
+    __table_args__ = (Index("idx_query_plan_problems_session", "session_id", "seq"),)
+
+    seq: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    session_id: Mapped[str] = mapped_column(
+        String(64), ForeignKey("query_sessions.id", ondelete="CASCADE"), nullable=False
+    )
+    sheet: Mapped[str] = mapped_column(String(64), nullable=False)
+    row: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
 
 
 class BatchRow(Base):

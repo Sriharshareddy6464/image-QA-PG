@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import DetectionEvidence from "./DetectionEvidence";
-import { analyzeImage, listAnalyses } from "../services/sessionApi";
+import { analyzeImage, imageUrl, listAnalyses } from "../services/sessionApi";
 
 const ROLE_LABELS = {
   character: "Character",
@@ -256,6 +256,9 @@ export default function AnalysisPanel({ sessionId, assets, disabled }) {
                   scope="query"
                   parentId={sessionId}
                   assetId={asset.id}
+                  imageSrc={imageUrl(sessionId, asset.id)}
+                  imageAlt={`${asset.filename} with object detection boxes`}
+                  analysisStatus={analysis?.status}
                   accent="sage"
                   refreshKey={`${analysis?.status ?? "none"}:${analysis?.updated_at ?? ""}`}
                 />

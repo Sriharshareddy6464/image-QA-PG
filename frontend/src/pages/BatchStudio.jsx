@@ -152,6 +152,9 @@ function AssetRow({ batchId, asset, uploading, onReplace, onRemove, onActivate }
           scope="batch"
           parentId={batchId}
           assetId={asset.id}
+          imageSrc={batchAssetUrl(batchId, asset.id)}
+          imageAlt={`${asset.original_filename} with object detection boxes`}
+          analysisStatus={asset.processing_status}
           accent="amber"
           refreshKey={`${asset.processing_status}:${asset.uploaded_at}`}
         />

@@ -407,9 +407,11 @@ classification details):
   OCR reports `ready` only after the tesseract binary answers a version check. The
   tesseract binary is installed in the image, but `pytesseract` is optional, so OCR
   stays `unavailable` until `requirements-cv.txt` is installed. `classification`
-  reports `ready` only after the local CLIP model performed at least one inference; it
-  stays `unavailable` until `requirements-classifier.txt` and
-  `scripts/download_classifier_model.py` are run.
+  reports `ready` only after the local CLIP model performed at least one inference. The
+  backend image installs
+  `requirements-classifier.txt` on each build; classifier weights are stored under the
+  `.data` bind mount. Missing files or runtime errors are reported honestly and do not
+  trigger inference-time downloads.
 - `device_detail` — the real selection behind `CV_DEVICE`: `selected` (`cpu` or a GPU
   index), `cuda_available`, `cuda_runtime`, device names and a fallback reason. CUDA is
   used only when torch reports a working runtime; otherwise the engine runs on CPU.
@@ -544,17 +546,17 @@ content. Query uploads pass `{"source": "query", "category": role}` and batch im
 assets pass `{"source": "batch", "category": kind}`. Content labels never identify
 fictional characters or infer story roles.
 
-Enable the optional classifier inside the backend container:
+Provision classifier files once if they are not already present:
 
 ```bash
-docker compose exec -T -u root backend pip install -r requirements-classifier.txt
-docker compose exec -T backend python scripts/download_classifier_model.py
+cd backend
+python scripts/download_classifier_model.py
 ```
 
-(The model files land in bind-mounted `backend/.data/models/clip` and survive rebuilds;
-the `pip install` is runtime-local until `requirements-classifier.txt` is installed into
-an image you control.) Without this step the analysis still succeeds with OpenCV
-evidence and content classification reported as `unavailable`/`partial`.
+The model files land in bind-mounted `backend/.data/models/clip` and survive image
+rebuilds. The backend image now includes the classifier runtime, so no post-rebuild
+`pip install` is needed. If weights are absent, analysis continues with OpenCV evidence
+and classification reported as `unavailable`/`partial`.
 
 Segmentation artifacts, geometry, tracking, embeddings and visual comparison remain
 future milestones; the health `capabilities` map reports them as planned rather than
@@ -620,7 +622,7 @@ Query/Batch evidence, chat or prompt behavior. Full schema and examples are in
 - **Frontend:** `DetectionEvidence` in Query `AnalysisPanel` (green) and Batch image rows
   (amber) shows status, model/provenance, accepted/person/other counts, threshold,
   timestamps, non-ok errors, historical run selector and an expandable structured
-  inspector. No image overlays and no navigation/dashboard redesign.
+  inspector. M3.5 adds the source-image SVG overlay described below.
 - **Migration:** additive Alembic revision `0003_detection_evidence`; applied at startup
   or via `alembic upgrade head`. Do not reset databases or remove volumes; existing rows
   and the SQLite file remain intact.
@@ -630,6 +632,16 @@ Query/Batch evidence, chat or prompt behavior. Full schema and examples are in
   M2/M3.2/CV/Query/Batch/Project regressions passed unchanged; frontend build passed and
   the Query/Batch panels were browser-checked (status/counts/model/history/inspector,
   green vs amber accents); see `docs/m3-detection-contract.md` §12.5 for exact counts.
+
+## Detection overlays (M3.5)
+
+Query analysis and Batch render the original image with an SVG box layer using normalized
+source-image coordinates. Accepted boxes are solid; filtered boxes are dashed and shown
+behind a toggle. Selecting a detection row or box label highlights the same detection;
+labels include its ID, class, confidence and filtered reason. The image URL still serves
+the original asset. There is no backend preview endpoint: the SVG layer is sufficient
+and never writes or changes the source image. Labels are placed independently from box
+size and clamped inside the image edge. See `frontend/src/components/DetectionOverlay.jsx`.
 
 ## Analysis pipeline
 
@@ -666,7 +678,8 @@ img-qa/
 │   ├── visual-intelligence-audit.md   M0 audit and roadmap baseline
 │   ├── visual-classification-evaluation.md  M2 candidate comparison and results
 │   ├── object-detection-evaluation.md M3.1 detection candidate evaluation
-│   └── m3-detection-contract.md       M3.2/M3.3 contract, persistence, APIs and verification
+│   ├── m3-detection-contract.md       M3.2/M3.3 contract, persistence, APIs and verification
+│   └── m3-closure.md                 M2/M3 closure results, limits and remaining API gap
 ├── frontend/               React + Vite + Tailwind, built and served by Nginx
 │   ├── Dockerfile          multi-stage node build -> nginx
 │   ├── nginx.conf          /api/ proxy + SPA fallback

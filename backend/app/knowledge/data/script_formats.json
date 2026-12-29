@@ -1,0 +1,324 @@
+{
+  "topic": "script_formats",
+  "entries": [
+    {
+      "id": "screenplay",
+      "name": "screenplay",
+      "aliases": [
+        "spec script",
+        "feature script"
+      ],
+      "definition": "A scene-based writing document describing action, dialogue, and story progression.",
+      "category": "script_formats",
+      "how_to_recognise": "A scene-based writing document describing action, dialogue, and story progression.",
+      "prompt_terms": [
+        "screenplay"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "production_script",
+      "name": "production script",
+      "aliases": [
+        "shooting script",
+        "locked script"
+      ],
+      "definition": "A script version organized for production, often carrying scene and revision details.",
+      "category": "script_formats",
+      "how_to_recognise": "A script version organized for production, often carrying scene and revision details.",
+      "prompt_terms": [
+        "production script"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "shot_list_format",
+      "name": "shot list format",
+      "aliases": [
+        "shot list"
+      ],
+      "definition": "A tabular or ordered breakdown of intended coverage and camera setup.",
+      "category": "script_formats",
+      "how_to_recognise": "A tabular or ordered breakdown of intended coverage and camera setup.",
+      "prompt_terms": [
+        "shot list format"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "storyboard_format",
+      "name": "storyboard format",
+      "aliases": [
+        "storyboard",
+        "story board"
+      ],
+      "definition": "A panel sequence that maps planned visual beats.",
+      "category": "script_formats",
+      "how_to_recognise": "A panel sequence that maps planned visual beats.",
+      "prompt_terms": [
+        "storyboard format"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "scene_heading",
+      "name": "scene heading",
+      "aliases": [
+        "slugline",
+        "INT./EXT."
+      ],
+      "definition": "A screenplay heading naming interior or exterior, location, and time of day.",
+      "category": "script_formats",
+      "how_to_recognise": "A screenplay heading naming interior or exterior, location, and time of day.",
+      "prompt_terms": [
+        "scene heading"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "https://kb.finaldraft.com/hc/en-us/articles/15575065049492-Glossary-of-Screenwriting-Terms",
+      "status": "checked"
+    },
+    {
+      "id": "action_block",
+      "name": "action block",
+      "aliases": [
+        "scene description",
+        "action line"
+      ],
+      "definition": "Present-tense prose describing visible behavior and setting.",
+      "category": "script_formats",
+      "how_to_recognise": "Present-tense prose describing visible behavior and setting.",
+      "prompt_terms": [
+        "action block"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "character_cue",
+      "name": "character cue",
+      "aliases": [
+        "speaker heading"
+      ],
+      "definition": "A screenplay label identifying who speaks the following dialogue.",
+      "category": "script_formats",
+      "how_to_recognise": "A screenplay label identifying who speaks the following dialogue.",
+      "prompt_terms": [
+        "character cue"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "https://kb.finaldraft.com/hc/en-us/articles/15575065049492-Glossary-of-Screenwriting-Terms",
+      "status": "checked"
+    },
+    {
+      "id": "parenthetical",
+      "name": "parenthetical",
+      "aliases": [
+        "actor direction"
+      ],
+      "definition": "A brief cue under a character name that qualifies delivery or action.",
+      "category": "script_formats",
+      "how_to_recognise": "A brief cue under a character name that qualifies delivery or action.",
+      "prompt_terms": [
+        "parenthetical"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "https://kb.finaldraft.com/hc/en-us/articles/15575065049492-Glossary-of-Screenwriting-Terms",
+      "status": "checked"
+    },
+    {
+      "id": "dialogue",
+      "name": "dialogue",
+      "aliases": [
+        "dialogue block"
+      ],
+      "definition": "Spoken words placed under the speaker cue in a screenplay.",
+      "category": "script_formats",
+      "how_to_recognise": "Spoken words placed under the speaker cue in a screenplay.",
+      "prompt_terms": [
+        "dialogue"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "https://kb.finaldraft.com/hc/en-us/articles/15575065049492-Glossary-of-Screenwriting-Terms",
+      "status": "checked"
+    },
+    {
+      "id": "transition_heading",
+      "name": "transition",
+      "aliases": [
+        "CUT TO:",
+        "DISSOLVE TO:"
+      ],
+      "definition": "A screenplay direction marking an explicit transition between scenes.",
+      "category": "script_formats",
+      "how_to_recognise": "A screenplay direction marking an explicit transition between scenes.",
+      "prompt_terms": [
+        "transition"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "https://kb.finaldraft.com/hc/en-us/articles/15575065049492-Glossary-of-Screenwriting-Terms",
+      "status": "checked"
+    },
+    {
+      "id": "production_shot_columns",
+      "name": "production shot columns",
+      "aliases": [
+        "shot number",
+        "camera size",
+        "camera angle",
+        "camera movement",
+        "image prompt",
+        "status"
+      ],
+      "definition": "Common planning columns identify shot order, framing, angle, movement, continuity notes, prompts, takes, and status.",
+      "category": "script_formats",
+      "how_to_recognise": "Common planning columns identify shot order, framing, angle, movement, continuity notes, prompts, takes, and status.",
+      "prompt_terms": [
+        "production shot columns"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "shotlist_columns",
+      "name": "shot list columns",
+      "aliases": [
+        "shot no.",
+        "shot type",
+        "lens",
+        "notes"
+      ],
+      "definition": "Common shot-list headings identify scene and shot, framing, lens, action, and notes.",
+      "category": "script_formats",
+      "how_to_recognise": "Common shot-list headings identify scene and shot, framing, lens, action, and notes.",
+      "prompt_terms": [
+        "shot list columns"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "storyboard_columns",
+      "name": "storyboard columns",
+      "aliases": [
+        "panel",
+        "board no.",
+        "thumbnail",
+        "visual idea",
+        "audio"
+      ],
+      "definition": "Common storyboard columns label panels, thumbnails, visual descriptions, and sound or dialogue cues.",
+      "category": "script_formats",
+      "how_to_recognise": "Common storyboard columns label panels, thumbnails, visual descriptions, and sound or dialogue cues.",
+      "prompt_terms": [
+        "storyboard columns"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "master_scene_format",
+      "name": "master scene format",
+      "aliases": [
+        "master scene screenplay"
+      ],
+      "definition": "A screenplay layout that uses scene headings and continuous action and dialogue rather than shot-by-shot camera direction.",
+      "category": "script_formats",
+      "how_to_recognise": "A screenplay layout that uses scene headings and continuous action and dialogue rather than shot-by-shot camera direction.",
+      "prompt_terms": [
+        "master scene format"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "offscreen",
+      "name": "off-screen",
+      "aliases": [
+        "offscreen",
+        "O.S.",
+        "OS"
+      ],
+      "definition": "A speaking character is heard while not visible in the current frame.",
+      "category": "script_formats",
+      "how_to_recognise": "A speaking character is heard while not visible in the current frame.",
+      "prompt_terms": [
+        "off-screen"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "https://kb.finaldraft.com/hc/en-us/articles/15575065049492-Glossary-of-Screenwriting-Terms",
+      "status": "checked"
+    },
+    {
+      "id": "voiceover",
+      "name": "voice-over",
+      "aliases": [
+        "voice over",
+        "V.O.",
+        "VO"
+      ],
+      "definition": "Narration or a voice heard over images rather than as visible in-scene speech.",
+      "category": "script_formats",
+      "how_to_recognise": "Narration or a voice heard over images rather than as visible in-scene speech.",
+      "prompt_terms": [
+        "voice-over"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "https://kb.finaldraft.com/hc/en-us/articles/15575065049492-Glossary-of-Screenwriting-Terms",
+      "status": "checked"
+    },
+    {
+      "id": "production_script_columns",
+      "name": "structured production-script columns",
+      "aliases": [
+        "Beat",
+        "Scene",
+        "Order",
+        "Speaker",
+        "Visual context",
+        "Characters",
+        "Environment",
+        "Shot types",
+        "Master shots"
+      ],
+      "definition": "A structured production script can separate beat, scene, order, speaker, dialogue, action, visual context, cast, setting, shot type, and status.",
+      "category": "script_formats",
+      "how_to_recognise": "A structured production script can separate beat, scene, order, speaker, dialogue, action, visual context, cast, setting, shot type, and status.",
+      "prompt_terms": [
+        "structured production-script columns"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    }
+  ]
+}

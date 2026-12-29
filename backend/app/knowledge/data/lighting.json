@@ -1,0 +1,193 @@
+{
+  "topic": "lighting",
+  "entries": [
+    {
+      "id": "key_light",
+      "name": "key light",
+      "aliases": [
+        "key"
+      ],
+      "definition": "The principal source shaping a subject's dominant illumination.",
+      "category": "lighting",
+      "how_to_recognise": "The principal source shaping a subject's dominant illumination.",
+      "prompt_terms": [
+        "key light"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "fill_light",
+      "name": "fill light",
+      "aliases": [
+        "fill"
+      ],
+      "definition": "A secondary source or reflection that reduces shadows from the key.",
+      "category": "lighting",
+      "how_to_recognise": "A secondary source or reflection that reduces shadows from the key.",
+      "prompt_terms": [
+        "fill light"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "backlight",
+      "name": "backlight",
+      "aliases": [
+        "back light",
+        "rim light"
+      ],
+      "definition": "Light arriving from behind a subject toward the camera side.",
+      "category": "lighting",
+      "how_to_recognise": "Light arriving from behind a subject toward the camera side.",
+      "prompt_terms": [
+        "backlight"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "hard_light",
+      "name": "hard light",
+      "aliases": [
+        "direct light"
+      ],
+      "definition": "Illumination that creates relatively crisp shadow edges.",
+      "category": "lighting",
+      "how_to_recognise": "Illumination that creates relatively crisp shadow edges.",
+      "prompt_terms": [
+        "hard light"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "soft_light",
+      "name": "soft light",
+      "aliases": [
+        "diffused light"
+      ],
+      "definition": "Illumination with broad transitions and relatively soft shadow edges.",
+      "category": "lighting",
+      "how_to_recognise": "Illumination with broad transitions and relatively soft shadow edges.",
+      "prompt_terms": [
+        "soft light"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "high_key",
+      "name": "high-key lighting",
+      "aliases": [
+        "high key"
+      ],
+      "definition": "A bright tonal setup with restrained deep shadow contrast.",
+      "category": "lighting",
+      "how_to_recognise": "A bright tonal setup with restrained deep shadow contrast.",
+      "prompt_terms": [
+        "high-key lighting"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "low_key",
+      "name": "low-key lighting",
+      "aliases": [
+        "low key"
+      ],
+      "definition": "A darker tonal setup with substantial shadow and contrast.",
+      "category": "lighting",
+      "how_to_recognise": "A darker tonal setup with substantial shadow and contrast.",
+      "prompt_terms": [
+        "low-key lighting"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "practical",
+      "name": "practical light",
+      "aliases": [
+        "practical"
+      ],
+      "definition": "A visible in-scene fixture that also contributes illumination.",
+      "category": "lighting",
+      "how_to_recognise": "A visible in-scene fixture that also contributes illumination.",
+      "prompt_terms": [
+        "practical light"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "motivated",
+      "name": "motivated lighting",
+      "aliases": [
+        "motivated light"
+      ],
+      "definition": "Lighting arranged to appear to come from a plausible source in the scene.",
+      "category": "lighting",
+      "how_to_recognise": "Lighting arranged to appear to come from a plausible source in the scene.",
+      "prompt_terms": [
+        "motivated lighting"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "three_point",
+      "name": "three-point lighting",
+      "aliases": [
+        "three point light"
+      ],
+      "definition": "A common key, fill, and backlight arrangement for a subject.",
+      "category": "lighting",
+      "how_to_recognise": "A common key, fill, and backlight arrangement for a subject.",
+      "prompt_terms": [
+        "three-point lighting"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "silhouette_lighting",
+      "name": "silhouette lighting",
+      "aliases": [
+        "backlit silhouette"
+      ],
+      "definition": "A bright background leaves a subject mostly dark in outline.",
+      "category": "lighting",
+      "how_to_recognise": "A bright background leaves a subject mostly dark in outline.",
+      "prompt_terms": [
+        "silhouette lighting"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    }
+  ]
+}

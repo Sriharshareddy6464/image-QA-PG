@@ -1,0 +1,135 @@
+{
+  "topic": "lenses_focus",
+  "entries": [
+    {
+      "id": "focal_length",
+      "name": "focal length",
+      "aliases": [
+        "wide lens",
+        "normal lens",
+        "telephoto lens"
+      ],
+      "definition": "A lens measurement that affects angle of view and image magnification.",
+      "category": "lenses_focus",
+      "how_to_recognise": "Inspect lens metadata or compare perspective and field of view cautiously.",
+      "prompt_terms": [
+        "wide-angle lens",
+        "telephoto"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "depth_of_field",
+      "name": "depth of field",
+      "aliases": [
+        "DOF",
+        "focus depth"
+      ],
+      "definition": "The range of scene distances rendered acceptably sharp in an image.",
+      "category": "lenses_focus",
+      "how_to_recognise": "Look for foreground and background sharpness around a focused plane.",
+      "prompt_terms": [
+        "shallow depth of field",
+        "deep focus"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "https://filmglossary.ccnmtl.columbia.edu/term/depth-of-field/",
+      "status": "checked"
+    },
+    {
+      "id": "depth_of_focus",
+      "name": "depth of focus",
+      "aliases": [
+        "DOF"
+      ],
+      "definition": "The tolerance for moving the image plane while keeping the image acceptably focused.",
+      "category": "lenses_focus",
+      "how_to_recognise": "This is an optical-plane tolerance, distinct from the scene-distance range called depth of field.",
+      "prompt_terms": [
+        "image plane focus"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "https://www.videomaker.com/article/d2/13086-the-difference-between-depth-of-field-and-depth-of-focus/",
+      "status": "checked"
+    },
+    {
+      "id": "bokeh",
+      "name": "bokeh",
+      "aliases": [
+        "out-of-focus highlights"
+      ],
+      "definition": "The visual character of blurred highlights outside the sharp focus region.",
+      "category": "lenses_focus",
+      "how_to_recognise": "The visual character of blurred highlights outside the sharp focus region.",
+      "prompt_terms": [
+        "bokeh"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "hyperfocal",
+      "name": "hyperfocal distance",
+      "aliases": [
+        "hyperfocal"
+      ],
+      "definition": "A focus distance that balances near and far acceptable sharpness for a given setup.",
+      "category": "lenses_focus",
+      "how_to_recognise": "A focus distance that balances near and far acceptable sharpness for a given setup.",
+      "prompt_terms": [
+        "hyperfocal distance"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "prime",
+      "name": "prime lens",
+      "aliases": [
+        "fixed focal length lens"
+      ],
+      "definition": "A lens with a fixed focal length rather than a zoom range.",
+      "category": "lenses_focus",
+      "how_to_recognise": "A lens with a fixed focal length rather than a zoom range.",
+      "prompt_terms": [
+        "prime lens"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "zoom_lens",
+      "name": "zoom lens",
+      "aliases": [
+        "variable focal length lens"
+      ],
+      "definition": "A lens whose focal length can be changed across a range.",
+      "category": "lenses_focus",
+      "how_to_recognise": "A lens whose focal length can be changed across a range.",
+      "prompt_terms": [
+        "zoom lens"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    }
+  ],
+  "ambiguities": {
+    "DOF": [
+      "depth_of_field",
+      "depth_of_focus"
+    ]
+  }
+}

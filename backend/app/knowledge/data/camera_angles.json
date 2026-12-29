@@ -1,0 +1,224 @@
+{
+  "topic": "camera_angles",
+  "entries": [
+    {
+      "id": "shot_eyelevel",
+      "name": "eye-level angle",
+      "aliases": [
+        "EYELEVEL",
+        "eye level",
+        "eye-level shot",
+        "straight on",
+        "eye-level"
+      ],
+      "definition": "The camera looks from approximately the subject's eye height.",
+      "category": "camera_angles",
+      "how_to_recognise": "The camera looks from approximately the subject's eye height.",
+      "prompt_terms": [
+        "eye-level angle",
+        "EYELEVEL"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only); img-qa backend/app/services/prompt_engine/camera_builder.py (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_highangle",
+      "name": "high-angle shot",
+      "aliases": [
+        "HIGHANGLE",
+        "high angle",
+        "high-angle shot",
+        "high-angle"
+      ],
+      "definition": "The camera looks down from above the subject.",
+      "category": "camera_angles",
+      "how_to_recognise": "The camera looks down from above the subject.",
+      "prompt_terms": [
+        "high-angle shot",
+        "HIGHANGLE"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only); img-qa backend/app/services/prompt_engine/camera_builder.py (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_lowangle",
+      "name": "low-angle shot",
+      "aliases": [
+        "LOWANGLE",
+        "low angle",
+        "low-angle shot",
+        "hero angle",
+        "low-angle"
+      ],
+      "definition": "The camera looks upward from below the subject.",
+      "category": "camera_angles",
+      "how_to_recognise": "The camera looks upward from below the subject.",
+      "prompt_terms": [
+        "low-angle shot",
+        "LOWANGLE"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only); img-qa backend/app/services/prompt_engine/camera_builder.py (inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_topangle",
+      "name": "top angle",
+      "aliases": [
+        "TOPANGLE",
+        "top angle",
+        "top shot",
+        "top down",
+        "top-down shot",
+        "overhead",
+        "overhead shot",
+        "gods eye view"
+      ],
+      "definition": "The view looks nearly straight down onto the scene.",
+      "category": "camera_angles",
+      "how_to_recognise": "The view looks nearly straight down onto the scene.",
+      "prompt_terms": [
+        "top angle",
+        "TOPANGLE"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_birdseye",
+      "name": "bird's-eye view",
+      "aliases": [
+        "BIRDSEYE",
+        "birds eye view",
+        "bird''s-eye view",
+        "birds eye",
+        "eagle eye",
+        "eagle eye view",
+        "eagles eye view"
+      ],
+      "definition": "A distant, elevated view lays out the scene from above.",
+      "category": "camera_angles",
+      "how_to_recognise": "A distant, elevated view lays out the scene from above.",
+      "prompt_terms": [
+        "bird's-eye view",
+        "BIRDSEYE"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_wormseye",
+      "name": "worm's-eye view",
+      "aliases": [
+        "WORMSEYE",
+        "worms eye view",
+        "worm''s-eye view",
+        "worm eye",
+        "worm eye view",
+        "warm eye",
+        "warm eye view",
+        "ground level"
+      ],
+      "definition": "The view is close to ground level and directed steeply upward.",
+      "category": "camera_angles",
+      "how_to_recognise": "The view is close to ground level and directed steeply upward.",
+      "prompt_terms": [
+        "worm's-eye view",
+        "WORMSEYE"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_dutch",
+      "name": "Dutch angle",
+      "aliases": [
+        "DUTCH",
+        "dutch angle",
+        "dutch tilt",
+        "canted angle",
+        "oblique angle"
+      ],
+      "definition": "The camera's horizon is visibly canted.",
+      "category": "camera_angles",
+      "how_to_recognise": "The camera's horizon is visibly canted.",
+      "prompt_terms": [
+        "Dutch angle",
+        "DUTCH"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_hiplevel",
+      "name": "hip-level angle",
+      "aliases": [
+        "HIPLEVEL",
+        "hip level",
+        "hip shot"
+      ],
+      "definition": "The camera is positioned near waist height.",
+      "category": "camera_angles",
+      "how_to_recognise": "The camera is positioned near waist height.",
+      "prompt_terms": [
+        "hip-level angle",
+        "HIPLEVEL"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "shot_kneelevel",
+      "name": "knee-level angle",
+      "aliases": [
+        "KNEELEVEL",
+        "knee level",
+        "knee-level shot"
+      ],
+      "definition": "The camera is positioned near knee height.",
+      "category": "camera_angles",
+      "how_to_recognise": "The camera is positioned near knee height.",
+      "prompt_terms": [
+        "knee-level angle",
+        "KNEELEVEL"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": "sppg_n8n_agent db/29_mvp_shot_types.sql (catalogue inspected read-only)",
+      "status": "checked"
+    },
+    {
+      "id": "camera_height",
+      "name": "camera height",
+      "aliases": [
+        "viewpoint height",
+        "geometric_understanding"
+      ],
+      "definition": "The camera's vertical position relative to its subject.",
+      "category": "camera_angles",
+      "how_to_recognise": "Compare the lens viewpoint with the subject's eye, waist, or ground level.",
+      "prompt_terms": [
+        "camera height"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    }
+  ]
+}

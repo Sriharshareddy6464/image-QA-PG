@@ -1,0 +1,204 @@
+{
+  "topic": "ai_image_errors",
+  "entries": [
+    {
+      "id": "anatomy",
+      "name": "anatomy distortion",
+      "aliases": [
+        "extra fingers",
+        "fused fingers",
+        "limb error"
+      ],
+      "definition": "Generated imagery can show implausible joints, counts, or connected body parts.",
+      "category": "ai_image_errors",
+      "how_to_recognise": "Generated imagery can show implausible joints, counts, or connected body parts.",
+      "prompt_terms": [
+        "anatomy distortion"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "duplicate_person",
+      "name": "duplicated person",
+      "aliases": [
+        "duplicate character",
+        "extra person"
+      ],
+      "definition": "A generated frame may repeat a person or create an unintended partial copy.",
+      "category": "ai_image_errors",
+      "how_to_recognise": "A generated frame may repeat a person or create an unintended partial copy.",
+      "prompt_terms": [
+        "duplicated person"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "morphing",
+      "name": "morphing artifact",
+      "aliases": [
+        "shape melt",
+        "feature fusion"
+      ],
+      "definition": "A shape may blend into another object or change structure without a plausible boundary.",
+      "category": "ai_image_errors",
+      "how_to_recognise": "A shape may blend into another object or change structure without a plausible boundary.",
+      "prompt_terms": [
+        "morphing artifact"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "text_error",
+      "name": "text rendering error",
+      "aliases": [
+        "garbled text",
+        "pseudo-text",
+        "letter error"
+      ],
+      "definition": "Generated writing may contain malformed, repeated, or inconsistent characters.",
+      "category": "ai_image_errors",
+      "how_to_recognise": "Generated writing may contain malformed, repeated, or inconsistent characters.",
+      "prompt_terms": [
+        "text rendering error"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "identity_drift",
+      "name": "identity drift",
+      "aliases": [
+        "character identity drift",
+        "face drift"
+      ],
+      "definition": "A recurring character's stable visual identity changes between requested or reference views.",
+      "category": "ai_image_errors",
+      "how_to_recognise": "A recurring character's stable visual identity changes between requested or reference views.",
+      "prompt_terms": [
+        "identity drift"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "outfit_drift",
+      "name": "outfit drift",
+      "aliases": [
+        "wardrobe drift",
+        "costume drift"
+      ],
+      "definition": "Clothing details change without a story or design reason.",
+      "category": "ai_image_errors",
+      "how_to_recognise": "Clothing details change without a story or design reason.",
+      "prompt_terms": [
+        "outfit drift"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "style_drift",
+      "name": "style drift",
+      "aliases": [
+        "rendering drift",
+        "medium drift"
+      ],
+      "definition": "The image's rendering treatment shifts away from its stated or reference style.",
+      "category": "ai_image_errors",
+      "how_to_recognise": "The image's rendering treatment shifts away from its stated or reference style.",
+      "prompt_terms": [
+        "style drift"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "object_drift",
+      "name": "prop drift",
+      "aliases": [
+        "object identity drift"
+      ],
+      "definition": "A recurring object changes its identity, markings, or shape across related images.",
+      "category": "ai_image_errors",
+      "how_to_recognise": "A recurring object changes its identity, markings, or shape across related images.",
+      "prompt_terms": [
+        "prop drift"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "background_melt",
+      "name": "background structure error",
+      "aliases": [
+        "warped background",
+        "geometry melt"
+      ],
+      "definition": "Scene architecture or repeated geometry becomes inconsistent or physically incoherent.",
+      "category": "ai_image_errors",
+      "how_to_recognise": "Scene architecture or repeated geometry becomes inconsistent or physically incoherent.",
+      "prompt_terms": [
+        "background structure error"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "occlusion_error",
+      "name": "occlusion error",
+      "aliases": [
+        "overlap error",
+        "impossible overlap"
+      ],
+      "definition": "Layer ordering or object overlap contradicts visible spatial evidence.",
+      "category": "ai_image_errors",
+      "how_to_recognise": "Layer ordering or object overlap contradicts visible spatial evidence.",
+      "prompt_terms": [
+        "occlusion error"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    },
+    {
+      "id": "lighting_inconsistency",
+      "name": "lighting inconsistency",
+      "aliases": [
+        "shadow direction error",
+        "light mismatch"
+      ],
+      "definition": "Illumination or cast shadows disagree within one depicted lighting setup.",
+      "category": "ai_image_errors",
+      "how_to_recognise": "Illumination or cast shadows disagree within one depicted lighting setup.",
+      "prompt_terms": [
+        "lighting inconsistency"
+      ],
+      "conflicts_with": [],
+      "visible_in_still": true,
+      "source": null,
+      "status": "draft"
+    }
+  ]
+}

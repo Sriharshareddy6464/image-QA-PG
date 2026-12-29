@@ -128,6 +128,22 @@ class JobQueue:
 
 
 def run_job(job_id: str) -> None:
+    if job_id.startswith("query-run:"):
+        from app.services.query_runs import execute_run
+
+        try:
+            execute_run(job_id.removeprefix("query-run:"))
+        except Exception:
+            logger.exception("query run %s crashed", job_id)
+        return
+    if job_id.startswith("query-recheck:"):
+        from app.services.query_redo import execute_recheck
+
+        try:
+            execute_recheck(job_id.removeprefix("query-recheck:"))
+        except Exception:
+            logger.exception("query recheck %s crashed", job_id)
+        return
     # Imported lazily: processing imports stores and the CV engine, which are
     # intentionally not loaded at FastAPI import time.
     from app.services.batch_processing import execute_job
