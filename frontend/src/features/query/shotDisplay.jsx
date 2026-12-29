@@ -260,6 +260,7 @@ export function ReasonEditor({ serverReason, placeholder = "Short note about thi
   const inputId = useId();
   const normalizedServer = typeof serverReason === "string" ? serverReason : "";
   const [draft, setDraft] = useState(normalizedServer);
+  const [savedNote, setSavedNote] = useState(false);
 
   useEffect(() => {
     setDraft(normalizedServer);
@@ -269,7 +270,17 @@ export function ReasonEditor({ serverReason, placeholder = "Short note about thi
 
   function commit() {
     if (disabled || !dirty) return;
-    onSave(draft.trim());
+    const trimmed = draft.trim();
+    const result = onSave(trimmed);
+    const markSaved = () => {
+      setSavedNote(true);
+      window.setTimeout(() => setSavedNote(false), 1800);
+    };
+    if (result && typeof result.then === "function") {
+      result.then(markSaved, () => {});
+    } else {
+      markSaved();
+    }
   }
 
   return (
@@ -296,6 +307,11 @@ export function ReasonEditor({ serverReason, placeholder = "Short note about thi
         placeholder={placeholder}
         className="min-w-[160px] flex-1 rounded-lg border border-line bg-ink px-3 py-1.5 text-[12.5px] text-ivory placeholder:text-muted/60 focus:border-amber/60 focus:outline-none disabled:opacity-60"
       />
+      {savedNote && !dirty ? (
+        <span className="shrink-0 font-mono text-[9.5px] uppercase tracking-[0.14em] text-sage">
+          Saved
+        </span>
+      ) : null}
       {dirty ? (
         <button
           type="submit"

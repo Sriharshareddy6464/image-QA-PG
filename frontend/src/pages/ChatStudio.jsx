@@ -90,7 +90,7 @@ function autoSession() {
   return autoSessionRequest;
 }
 
-export default function ChatStudio({ sessionId = null }) {
+export default function ChatStudio({ sessionId = null, embedded = false }) {
   const [session, setSession] = useState(null);
   const [booting, setBooting] = useState(true);
   const [bootError, setBootError] = useState("");
@@ -285,21 +285,23 @@ export default function ChatStudio({ sessionId = null }) {
           : "bg-amber";
 
   return (
-    <div className="min-h-screen">
-      <SiteHeader
-        right={
-          <>
-            <span className="hidden items-center gap-2 whitespace-nowrap font-mono text-[9px] uppercase tracking-[0.16em] text-muted sm:flex">
-              <span className={["h-1.5 w-1.5 rounded-full", apiDot].join(" ")} />
-              {apiLabel}
-            </span>
-            <NewSessionControl
-              label="New session"
-              className="whitespace-nowrap rounded-lg border border-line px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.16em] text-muted transition hover:border-amber/50 hover:text-amber disabled:cursor-not-allowed disabled:opacity-50"
-            />
-          </>
-        }
-      />
+    <div className={embedded ? "min-h-full" : "min-h-screen"}>
+      {!embedded ? (
+        <SiteHeader
+          right={
+            <>
+              <span className="hidden items-center gap-2 whitespace-nowrap font-mono text-[9px] uppercase tracking-[0.16em] text-muted sm:flex">
+                <span className={["h-1.5 w-1.5 rounded-full", apiDot].join(" ")} />
+                {apiLabel}
+              </span>
+              <NewSessionControl
+                label="New session"
+                className="whitespace-nowrap rounded-lg border border-line px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.16em] text-muted transition hover:border-amber/50 hover:text-amber disabled:cursor-not-allowed disabled:opacity-50"
+              />
+            </>
+          }
+        />
+      ) : null}
 
       {booting ? (
         <main className="mx-auto flex min-h-[60vh] max-w-6xl items-center justify-center px-6">

@@ -283,14 +283,16 @@ function RedoPromptCard({
                 Saved
               </span>
             ) : null}
-            <button
-              type="button"
-              disabled={textLocked || !textDirty || savingText}
-              onClick={handleSave}
-              className="rounded-lg border border-line bg-raised px-3 py-1 font-mono text-[9.5px] uppercase tracking-[0.14em] text-ivory transition hover:border-amber/60 hover:text-amber disabled:cursor-not-allowed disabled:opacity-45"
-            >
-              {savingText ? "Saving..." : "Save"}
-            </button>
+            {!textLocked ? (
+              <button
+                type="button"
+                disabled={!textDirty || savingText}
+                onClick={handleSave}
+                className="rounded-lg border border-line bg-raised px-3 py-1 font-mono text-[9.5px] uppercase tracking-[0.14em] text-ivory transition hover:border-amber/60 hover:text-amber disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                {savingText ? "Saving..." : "Save"}
+              </button>
+            ) : null}
           </div>
         </div>
         <textarea

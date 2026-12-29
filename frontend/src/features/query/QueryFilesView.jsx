@@ -134,7 +134,7 @@ export default function QueryFilesView({
         onAddShots(event.dataTransfer.files);
       }}
       className={[
-        "flex min-h-0 flex-1 flex-col transition-colors",
+        "flex min-h-0 flex-1 flex-col overflow-hidden transition-colors",
         dragging ? "bg-raised/40" : "",
       ].join(" ")}
     >

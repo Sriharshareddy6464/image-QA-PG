@@ -688,19 +688,22 @@ img-qa/
 │   └── src/
 │       ├── components/     SiteHeader, NewSessionControl, ChatComposer, QAReport,
 │       │                   AnalysisPanel, DetectionEvidence, DetectionOverlay, AssetTile, ...
-│       ├── data/           workflow.js, projectFiles.js, batchFiles.js
+│       ├── data/           projectFiles.js, batchFiles.js
 │       ├── features/
 │       │   └── query/      QuerySourceView, QueryFilesView, QueryCheckView,
-│       │                   QueryRedoView, QueryRecheckView, WorkspaceShell,
+│       │                   QueryRedoView, QueryRecheckView, QueryStepBar,
+│       │                   WorkspaceShell (unified Studio frame),
 │       │                   SessionTitleEditor, shotDisplay, fileValidation
-│       ├── pages/          QueryDashboard, Workspace, Workflow, Dashboard,
-│       │                   SessionDetail, ProjectDetail, BatchDetail,
-│       │                   ChatStudio, ProjectStudio, BatchStudio, Studio
+│       ├── pages/          QueryDashboard (home /), Workspace (Query studio),
+│       │                   BatchStudio, ProjectStudio, ChatStudio (Old chat),
+│       │                   Dashboard, SessionDetail, ProjectDetail, BatchDetail,
+│       │                   Studio
 │       ├── services/       queryStore.js, sessionApi.js, projectApi.js,
 │       │                   batchApi.js, qaApi.js
 │       ├── utils/          detectionGeometry.js and unit tests
-│       └── router.js       path matcher for /dashboard, /workspace/*, /,
-│                           /studio/*, /projects/*, /batches/*
+│       └── router.js       path matcher for / (Dashboard), /studio/query/*,
+│                           /studio/batch/:id, /studio/project/:id,
+│                           /studio/chat/:id, plus redirects for legacy routes
 └── backend/                FastAPI
     ├── Dockerfile          non-root Python image, startup migrations, CV system libs
     ├── requirements.txt    core API, database, and document dependencies

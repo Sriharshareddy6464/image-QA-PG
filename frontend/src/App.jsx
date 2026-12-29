@@ -1,3 +1,6 @@
+import { useEffect, useState } from "react";
+import SiteHeader from "./components/SiteHeader";
+import WorkspaceShell from "./features/query/WorkspaceShell";
 import BatchDetail from "./pages/BatchDetail";
 import BatchStudio from "./pages/BatchStudio";
 import ChatStudio from "./pages/ChatStudio";
@@ -5,10 +8,26 @@ import ProjectDetail from "./pages/ProjectDetail";
 import ProjectStudio from "./pages/ProjectStudio";
 import QueryDashboard from "./pages/QueryDashboard";
 import SessionDetail from "./pages/SessionDetail";
-import Workflow from "./pages/Workflow";
 import Workspace from "./pages/Workspace";
-import SiteHeader from "./components/SiteHeader";
-import { matchRoute, navigate, ROUTES, useRoute } from "./router";
+import {
+  batchStudioRoute,
+  matchRoute,
+  navigate,
+  projectStudioRoute,
+  ROUTES,
+  useRoute,
+} from "./router";
+import { createBatch } from "./services/batchApi";
+import { createProject } from "./services/projectApi";
+
+function RedirectSync({ to }) {
+  useEffect(() => {
+    if (window.location.pathname !== to) {
+      window.history.replaceState({}, "", to);
+    }
+  }, [to]);
+  return null;
+}
 
 function NotFound() {
   return (
@@ -23,10 +42,10 @@ function NotFound() {
           </p>
           <button
             type="button"
-            onClick={() => navigate(ROUTES.workflow)}
+            onClick={() => navigate(ROUTES.dashboard)}
             className="mt-5 rounded-lg border border-line px-4 py-2 font-mono text-[10px] uppercase tracking-[0.16em] text-muted transition hover:border-amber/50 hover:text-amber"
           >
-            Back to Workflow
+            Back to Dashboard
           </button>
         </div>
       </main>
@@ -34,52 +53,125 @@ function NotFound() {
   );
 }
 
+function StudioFrame({ activeItem, children }) {
+  const [creatingItem, setCreatingItem] = useState(null);
+  const [navError, setNavError] = useState("");
+
+  async function handleSelectItem(key) {
+    if (key === activeItem || creatingItem) return;
+    setNavError("");
+
+    if (key === "query") {
+      navigate(ROUTES.studioQuery);
+      return;
+    }
+
+    setCreatingItem(key);
+    try {
+      if (key === "batch") {
+        const batch = await createBatch();
+        navigate(batchStudioRoute(batch.batch_id));
+      } else if (key === "project") {
+        const project = await createProject();
+        navigate(projectStudioRoute(project.project_id));
+      }
+    } catch (err) {
+      setNavError(err?.message || "Could not start a new session.");
+    } finally {
+      setCreatingItem(null);
+    }
+  }
+
+  return (
+    <WorkspaceShell
+      activeItem={activeItem}
+      onSelectItem={handleSelectItem}
+      creatingItem={creatingItem}
+      navError={navError}
+    >
+      <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
+    </WorkspaceShell>
+  );
+}
+
 export default function App() {
   const path = useRoute();
-  const route = matchRoute(path);
+  const rawRoute = matchRoute(path);
+  const redirectTarget = rawRoute.name === "redirect" ? rawRoute.params.to : null;
+  const route = redirectTarget ? matchRoute(redirectTarget) : rawRoute;
 
+  let page = null;
   switch (route.name) {
     case "dashboard":
-      return <QueryDashboard />;
-    case "workspace":
-      return <Workspace mode="empty" />;
+      page = <QueryDashboard />;
+      break;
     case "queryDraft":
-      return <Workspace mode="queryDraft" />;
-    case "workspaceBatch":
-      return <Workspace mode="batch" />;
-    case "workspaceProject":
-      return <Workspace mode="project" />;
+      page = <Workspace mode="queryDraft" />;
+      break;
     case "querySource":
-      return <Workspace mode="querySource" sessionId={route.params.sessionId} />;
+      page = <Workspace mode="querySource" sessionId={route.params.sessionId} />;
+      break;
     case "queryFiles":
-      return <Workspace mode="queryFiles" sessionId={route.params.sessionId} />;
+      page = <Workspace mode="queryFiles" sessionId={route.params.sessionId} />;
+      break;
     case "queryCheck":
-      return <Workspace mode="queryCheck" sessionId={route.params.sessionId} />;
+      page = <Workspace mode="queryCheck" sessionId={route.params.sessionId} />;
+      break;
     case "queryRedo":
-      return <Workspace mode="queryRedo" sessionId={route.params.sessionId} />;
+      page = <Workspace mode="queryRedo" sessionId={route.params.sessionId} />;
+      break;
     case "queryRecheck":
-      return (
+      page = (
         <Workspace
           mode="queryRecheck"
           sessionId={route.params.sessionId}
           promptId={route.params.promptId}
         />
       );
-    case "session":
-      return <SessionDetail key={route.params.sessionId} sessionId={route.params.sessionId} />;
-    case "project":
-      return <ProjectDetail key={route.params.projectId} projectId={route.params.projectId} />;
-    case "batch":
-      return <BatchDetail key={route.params.batchId} batchId={route.params.batchId} />;
+      break;
     case "batchStudio":
-      return <BatchStudio key={route.params.batchId} batchId={route.params.batchId} />;
-    case "studio":
-      return <ChatStudio key={route.params.sessionId ?? "auto"} sessionId={route.params.sessionId ?? null} />;
+      page = (
+        <StudioFrame activeItem="batch">
+          <BatchStudio key={route.params.batchId} batchId={route.params.batchId} embedded />
+        </StudioFrame>
+      );
+      break;
     case "projectStudio":
-      return <ProjectStudio key={route.params.projectId} projectId={route.params.projectId} />;
-    case "workflow":
-      return <Workflow />;
+      page = (
+        <StudioFrame activeItem="project">
+          <ProjectStudio key={route.params.projectId} projectId={route.params.projectId} embedded />
+        </StudioFrame>
+      );
+      break;
+    case "chatStudio":
+      page = (
+        <StudioFrame activeItem="chat">
+          <ChatStudio
+            key={route.params.sessionId ?? "auto"}
+            sessionId={route.params.sessionId ?? null}
+            embedded
+          />
+        </StudioFrame>
+      );
+      break;
+    case "session":
+      page = <SessionDetail key={route.params.sessionId} sessionId={route.params.sessionId} />;
+      break;
+    case "project":
+      page = <ProjectDetail key={route.params.projectId} projectId={route.params.projectId} />;
+      break;
+    case "batch":
+      page = <BatchDetail key={route.params.batchId} batchId={route.params.batchId} />;
+      break;
     default:
-      return <NotFound />;
+      page = <NotFound />;
+      break;
   }
+
+  return (
+    <>
+      {redirectTarget ? <RedirectSync to={redirectTarget} /> : null}
+      {page}
+    </>
+  );
 }

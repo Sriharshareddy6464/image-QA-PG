@@ -181,7 +181,7 @@ function CategoryCard({ projectId, category, file, uploading, onUpload, onRemove
   );
 }
 
-export default function ProjectStudio({ projectId }) {
+export default function ProjectStudio({ projectId, embedded = false }) {
   const [project, setProject] = useState(null);
   const [booting, setBooting] = useState(true);
   const [bootError, setBootError] = useState("");
@@ -285,15 +285,17 @@ export default function ProjectStudio({ projectId }) {
   }
 
   return (
-    <div className="min-h-screen">
-      <SiteHeader
-        right={
-          <NewSessionControl
-            label="New session"
-            className="whitespace-nowrap rounded-lg border border-line px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.16em] text-muted transition hover:border-amber/50 hover:text-amber"
-          />
-        }
-      />
+    <div className={embedded ? "min-h-full" : "min-h-screen"}>
+      {!embedded ? (
+        <SiteHeader
+          right={
+            <NewSessionControl
+              label="New session"
+              className="whitespace-nowrap rounded-lg border border-line px-3 py-1.5 font-mono text-[9px] uppercase tracking-[0.16em] text-muted transition hover:border-amber/50 hover:text-amber"
+            />
+          }
+        />
+      ) : null}
 
       {booting ? (
         <main className="mx-auto flex min-h-[60vh] max-w-6xl items-center justify-center px-6">
